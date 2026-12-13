@@ -1,27 +1,31 @@
 ============================================================
-  FlowBridge · Google Flow Nano Banana 3 本地通用生图网关
+  FlowBridge v1.2.0 · Google Flow Nano Banana 本地通用网关
 ============================================================
 
 一、这是什么？
-FlowBridge 在你本地电脑运行，把 Google Flow 网页端的 Nano Banana 3
-（0 积分生图/修图，免费号支持 1K，Google AI Pro 支持原生 2K + 2K 放大）
+FlowBridge 在你本地电脑运行，把 Google Flow 网页端的 Nano Banana 3 / 2.1 / 2 Lite
+（0 积分生图/修图，登录后自动识别 Free / Plus / Pro / Ultra 会员档位并解锁对应画质）
 封装成标准的 Gemini API + OpenAI API 接口（http://127.0.0.1:8788/），
 可一键接入「修图轮椅」、Cherry Studio、ChatBox、PS 插件、ComfyUI 等
 任意支持自定义「API Key + URL」的软件。
 
 二、3 步快速上手（解压到非 OneDrive 目录，例如 D:\FlowBridge）
 1. 双击运行 FlowBridge.exe
-   - 无黑框，自动常驻在 Windows 任务栏右下角托盘，并弹出控制面板。
-   - 关闭控制面板窗口后软件继续在后台运行；左键托盘图标随时打开。
+   - 原生深色桌面窗口，无黑框，常驻右下角托盘。
+   - 点右上角 × 会弹出「A. 彻底退出软件 / B. 隐藏到托盘」二选一确认。
 2. 首次登录 Google Flow（只需做一次，重启电脑不掉登录）
    - 在控制面板里点「打开 Flow 浏览器 / 去登录」。
    - 在弹出的独立干净浏览器窗口里登录你自己的 Google 账号并点进任意项目。
+   - 登录后软件会自动识别你的会员档位（Free/Plus/Pro 自动锁至 2K，Ultra 自动解锁 4K/8K），
+     并在面板里实时统计今日成功出图张数与剩余参考额度进度条。
    - （首次上传图片如弹出「Rights to use this image」，点一次 I agree 即可。）
 3. 在你的生图/修图软件里填写：
    - 接口地址 (Base URL)：http://127.0.0.1:8788/
    - 接口密钥 (API Key)：随便填，例如 sk-flow-local
+   - 可拉取的模型名：nano-banana-3 / nano-banana-2.1 / nano-banana-2-lite
    - 修图轮椅 V7 推荐：生图格式选「Gemini 生图格式」，验证选「标准 Bearer」。
-   - 其他通用软件：同时支持 Gemini /v1beta 与 OpenAI /v1 协议。
+   - 受 Google Flow 机制限制最多并发 4 张；网关对所有接入软件通用生效，
+     同图连发 2~4 张自动合并为 x2/x3/x4 提速，≥5 张并发自动压至 4 张。
 
 三、开机自启与彻底退出
 - 开机自启：在控制面板勾选「开机自动静默启动」，或右键右下角托盘图标勾选。

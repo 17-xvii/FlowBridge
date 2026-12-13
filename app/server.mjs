@@ -25,6 +25,17 @@ import {
 } from "./config-store.mjs";
 import { detectBrowsers, resolveBestBrowser } from "./browser-detect.mjs";
 import { getAutostartStatus, setAutostart } from "./autostart.mjs";
+import {
+  TIER_SPECS,
+  detectFlowAccountTierViaCdp,
+  enforceTierQuality,
+  getTodayUsageSummary,
+  loadAccountState,
+  recordGeneratedImages,
+  resetTodayUsage,
+} from "./account-quota.mjs";
+
+const APP_VERSION = "1.2.0";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
@@ -62,22 +73,83 @@ const NB3_ASPECTS = [
   { label: "1:8", value: 1 / 8 },
 ];
 
-const EXPOSED_MODELS = [
-  "gemini-nano-banana-3",
-  "nano-banana-3",
-  "nano-banana-pro",
-  "nano-banana-2",
-  "gemini-3-pro-image-preview",
-  "gemini-3.1-flash-image-preview",
-  "gemini-2.5-flash-image",
-  "gemini-2.5-flash-image-preview",
-  "gemini-2.0-flash-exp-image-generation",
-  "gpt-image-1",
-  "dall-e-3",
+const CLASSIC_ASPECTS = [
+  { label: "1:1", value: 1 / 1 },
+  { label: "4:3", value: 4 / 3 },
+  { label: "3:4", value: 3 / 4 },
+  { label: "16:9", value: 16 / 9 },
+  { label: "9:16", value: 9 / 16 },
 ];
+
+// 向所有客户端（/v1/models、/v1beta/models）暴露的模型列表，首位直出 Google Flow 原生 3 款 0 积分模型
+const MODEL_CATALOG = [
+  { id: "nano-banana-3", displayName: "Nano Banana 3 (Google Flow · 0 积分推荐)", flowModel: "Nano Banana 3", primary: true },
+  { id: "nano-banana-2.1", displayName: "Nano Banana 2.1 (Google Flow · 0 积分)", flowModel: "Nano Banana 2.1", primary: true },
+  { id: "nano-banana-2-lite", displayName: "Nano Banana 2 Lite (Google Flow · 极速 0 积分)", flowModel: "Nano Banana 2 Lite", primary: true },
+  { id: "gemini-nano-banana-3", displayName: "Nano Banana 3 (Gemini 协议别名)", flowModel: "Nano Banana 3", primary: false },
+  { id: "gemini-nano-banana-2.1", displayName: "Nano Banana 2.1 (Gemini 协议别名)", flowModel: "Nano Banana 2.1", primary: false },
+  { id: "gemini-nano-banana-2-lite", displayName: "Nano Banana 2 Lite (Gemini 协议别名)", flowModel: "Nano Banana 2 Lite", primary: false },
+  { id: "nano-banana-pro", displayName: "Nano Banana 3 (兼容旧别名)", flowModel: null, primary: false },
+  { id: "nano-banana-2", displayName: "Nano Banana 2.1 (兼容旧别名)", flowModel: "Nano Banana 2.1", primary: false },
+  { id: "gemini-3-pro-image-preview", displayName: "Nano Banana 3 (Gemini 3 Pro 别名)", flowModel: "Nano Banana 3", primary: false },
+  { id: "gemini-3.1-flash-image-preview", displayName: "Nano Banana 3 (Gemini 3.1 Flash 别名)", flowModel: "Nano Banana 3", primary: false },
+  { id: "gemini-2.5-flash-image", displayName: "Flow 默认模型 (Gemini 2.5 兼容)", flowModel: null, primary: false },
+  { id: "gemini-2.5-flash-image-preview", displayName: "Flow 默认模型 (Gemini 2.5 Preview 兼容)", flowModel: null, primary: false },
+  { id: "gemini-2.0-flash-exp-image-generation", displayName: "Flow 默认模型 (Gemini 2.0 兼容)", flowModel: null, primary: false },
+  { id: "gpt-image-1", displayName: "Flow 默认模型 (OpenAI 图像兼容)", flowModel: null, primary: false },
+  { id: "dall-e-3", displayName: "Flow 默认模型 (DALL-E 3 兼容)", flowModel: null, primary: false },
+];
+
+const FLOW_IMAGE_MODELS = [
+  { id: "nano-banana-3", name: "Nano Banana 3", note: "最新旗舰 · 支持 14 种比例 · 推荐" },
+  { id: "nano-banana-2.1", name: "Nano Banana 2.1", note: "经典均衡 · 支持 14 种比例" },
+  { id: "nano-banana-2-lite", name: "Nano Banana 2 Lite", note: "轻量极速 · 支持 5 种经典比例" },
+];
+
+function resolveFlowModel(requestedModel, fallbackModel) {
+  const fallback = ["Nano Banana 3", "Nano Banana 2.1", "Nano Banana 2 Lite"].includes(fallbackModel)
+    ? fallbackModel
+    : "Nano Banana 3";
+  const raw = String(requestedModel || "").trim();
+  if (!raw) return fallback;
+  const s = raw.toLowerCase();
+  if (/lite|2[\s._-]*lite/.test(s)) return "Nano Banana 2 Lite";
+  if (/2\.1|2[\s._-]*1/.test(s)) return "Nano Banana 2.1";
+  if (/banana[\s._-]*3|\bnb[\s._-]*3\b|gemini-3(?:\.1)?-(?:pro|flash)-image/.test(s)) return "Nano Banana 3";
+  if (/banana[\s._-]*2(?:\b|$)/.test(s)) return "Nano Banana 2.1";
+  return fallback;
+}
+
+function clampAspectForModel(aspectRatio, flowModel) {
+  if (!aspectRatio || flowModel !== "Nano Banana 2 Lite") {
+    return { aspectRatio, downgradedNote: "" };
+  }
+  if (CLASSIC_ASPECTS.some((a) => a.label === aspectRatio)) {
+    return { aspectRatio, downgradedNote: "" };
+  }
+  const src = NB3_ASPECTS.find((a) => a.label === aspectRatio);
+  const ratio = src ? src.value : 1;
+  let best = CLASSIC_ASPECTS[0];
+  let minDiff = Infinity;
+  for (const item of CLASSIC_ASPECTS) {
+    const diff = Math.abs(Math.log(ratio / item.value));
+    if (diff < minDiff) {
+      minDiff = diff;
+      best = item;
+    }
+  }
+  return {
+    aspectRatio: best.label,
+    downgradedNote: `Nano Banana 2 Lite 仅支持 5 种经典比例，已将 ${aspectRatio} 自动匹配为 ${best.label}`,
+  };
+}
 
 let recentLogs = [];
 let lastFlowProbe = { checkedAt: 0, flow: {} };
+let accountState = loadAccountState();
+let accountDetectInFlight = null;
+let lastAccountDetectAttempt = 0;
+let lastSizeTrace = null;
 
 // ---------- 全局通用并发监控与同单合并（x2/x3/x4）状态 ----------
 // 适用于所有接入 http://127.0.0.1:8788 的生图软件、插件和脚本
@@ -457,6 +529,46 @@ async function bringFlowBrowserToFront() {
   return { mode: "launched", browser: browser.name };
 }
 
+async function refreshAccountTier(manual = false) {
+  if (accountDetectInFlight) return accountDetectInFlight;
+  if (getInFlightImageCount() > 0 || runningBatches.size > 0 || pendingBatches.size > 0) {
+    if (manual) throw new Error("当前正在出图，请等待当前批次完成后再重新检测账号档位。");
+    return accountState;
+  }
+  const now = Date.now();
+  if (!manual && now - lastAccountDetectAttempt < 60_000) return accountState;
+  lastAccountDetectAttempt = now;
+
+  accountDetectInFlight = (async () => {
+    try {
+      const detected = await detectFlowAccountTierViaCdp(CDP_PORT);
+      const prevTier = accountState.tier;
+      accountState = detected;
+      log("INFO", `已自动识别 Google Flow 账号档位: ${detected.spec.label}`, {
+        tier: detected.tier,
+        credits: detected.creditsRemaining,
+        maxRes: detected.spec.maxResolutionLabel,
+      });
+      // 如果识别到的会员权限不支持当前所选的 4K/8K，自动收敛到允许的最高画质
+      const check = enforceTierQuality(config.defaultDownloadQuality, detected.tier);
+      if (check.downgraded) {
+        config = saveConfig({ defaultDownloadQuality: check.quality });
+        log("WARN", check.reason);
+      } else if (prevTier !== "ultra" && detected.tier === "ultra") {
+        log("INFO", "已检测到 Google AI Ultra 会员：面板已自动解锁 4K / 8K 超分档位！");
+      }
+      return detected;
+    } catch (err) {
+      if (manual) throw err;
+      log("WARN", `自动探测账号会员档位暂未成功: ${err instanceof Error ? err.message : String(err)}`);
+      return accountState;
+    } finally {
+      accountDetectInFlight = null;
+    }
+  })();
+  return accountDetectInFlight;
+}
+
 async function probeFlowQuick(force = false) {
   if (!force && Date.now() - lastFlowProbe.checkedAt < 8000) return lastFlowProbe.flow;
   if (!(await isFlowMcpAlive())) {
@@ -475,6 +587,13 @@ async function probeFlowQuick(force = false) {
     const inProject = /\/project\//i.test(url);
     const signedIn = Boolean(page) && !isAbout;
     lastFlowProbe = { checkedAt: Date.now(), flow: { signedIn, inProject, url } };
+
+    // 首次登录进项目（或缓存已超 30 分钟）且队列空闲时，后台自动静默读取一次账号会员档位
+    const stale = !accountState.detectedAt || Date.now() - Date.parse(accountState.detectedAt) > 30 * 60_000;
+    if (signedIn && inProject && (accountState.tier === "unknown" || stale) && getInFlightImageCount() === 0) {
+      refreshAccountTier(false).catch(() => {});
+    }
+
     return lastFlowProbe.flow;
   } catch (err) {
     lastFlowProbe = { checkedAt: Date.now(), flow: { error: err instanceof Error ? err.message : String(err) } };
@@ -499,7 +618,18 @@ async function ensureFlowSignedInAndProject() {
   }
 }
 
-async function executeFlowBatch({ prompt, refFiles = [], aspectRatio, downloadQuality, variants = 1 }) {
+async function executeFlowBatch({
+  prompt,
+  refFiles = [],
+  refMeta = [],
+  aspectRatio,
+  downloadQuality,
+  flowModel = "Nano Banana 3",
+  clientModel = "",
+  requestedAspectRaw = "",
+  requestedSizeRaw = "",
+  variants = 1,
+}) {
   cleanupOldRefs(false);
   await ensureFlowSignedInAndProject();
 
@@ -509,27 +639,57 @@ async function executeFlowBatch({ prompt, refFiles = [], aspectRatio, downloadQu
     log("WARN", `收到 ${refFiles.length} 张参考图，Flow 最多支持 3 张，已保留前 3 张`);
   }
 
+  // 按账号会员权限自动限制/降级分辨率档位（Ultra 全解锁，Pro/Plus/Free 最高 2K）
+  const requestedQ = downloadQuality || config.defaultDownloadQuality || "upscaled";
+  const qualityCheck = enforceTierQuality(requestedQ, accountState.tier);
+  if (qualityCheck.downgraded) {
+    log("WARN", qualityCheck.reason);
+  }
+  const finalQuality = qualityCheck.quality;
+
+  // 若选中 Nano Banana 2 Lite，自动确保比例落在 5 种经典比例内
+  const aspectCheck = clampAspectForModel(aspectRatio, flowModel);
+  if (aspectCheck.downgradedNote) {
+    log("WARN", aspectCheck.downgradedNote);
+  }
+  const finalAspect = aspectCheck.aspectRatio;
+
   const scene = {
     type: "image",
+    model: flowModel,
     prompt,
     max_credits: 0,
     retries: 1,
-    download_quality: downloadQuality || config.defaultDownloadQuality || "upscaled",
+    download_quality: finalQuality,
   };
-  if (aspectRatio) scene.aspect_ratio = aspectRatio;
+  if (finalAspect) scene.aspect_ratio = finalAspect;
   if (refs.length > 0) scene.reference_images = refs;
   if (safeVariants > 1) scene.variants = safeVariants;
 
+  const refDims = refMeta
+    .slice(0, 3)
+    .map((m) => (m?.width && m?.height ? `${m.width}×${m.height}` : "未知"))
+    .join(", ");
+
   const batchId = randomBytes(3).toString("hex");
   const startMs = Date.now();
-  runningBatches.set(batchId, { id: batchId, startedAt: startMs, variants: safeVariants, promptPreview: prompt.slice(0, 60) });
-
-  log("INFO", `提交 Flow NB3 任务 (x${safeVariants})`, {
-    batchId,
+  runningBatches.set(batchId, {
+    id: batchId,
+    startedAt: startMs,
     variants: safeVariants,
-    aspect_ratio: scene.aspect_ratio || "auto",
-    download_quality: scene.download_quality,
-    refCount: refs.length,
+    model: flowModel,
+    promptPreview: prompt.slice(0, 60),
+  });
+
+  log("INFO", `提交 Flow 任务 [${flowModel}] (x${safeVariants})`, {
+    batchId,
+    model: flowModel,
+    clientModel: clientModel || "(默认)",
+    variants: safeVariants,
+    reqAspect: requestedAspectRaw || "(自动按参考图)",
+    refDims: refDims || "无参考图",
+    mappedAspect: finalAspect || "auto",
+    quality: finalQuality,
     promptLen: prompt.length,
   });
 
@@ -566,9 +726,33 @@ async function executeFlowBatch({ prompt, refFiles = [], aspectRatio, downloadQu
             base64: buf.toString("base64"),
           };
         });
-        log("INFO", `Flow NB3 出图成功 (x${images.length})`, {
+
+        // 记入每日计费账本（仅成功出图计费，失败/拦截不计）
+        recordGeneratedImages({ modelName: flowModel, quality: finalQuality, images });
+
+        // 更新最近一次尺寸与模型全链路追踪记录
+        const outDims = images.map((i) => `${i.width || "?"}×${i.height || "?"}`).join(", ");
+        lastSizeTrace = {
+          time: new Date().toLocaleTimeString("zh-CN", { hour12: false }),
+          clientModel: clientModel || "(未指定)",
+          flowModel,
+          requestedAspectRaw: requestedAspectRaw || "未指定（按参考图比例）",
+          requestedSizeRaw: requestedSizeRaw || "未指定（按面板默认）",
+          refDimensions: refDims || "无参考图",
+          mappedAspect: finalAspect || "auto",
+          aspectDowngradedNote: aspectCheck.downgradedNote || "",
+          qualityRequested: requestedQ,
+          qualityApplied: finalQuality,
+          qualityDowngradedNote: qualityCheck.reason || "",
+          outputDimensions: outDims,
+          variants: images.length,
+        };
+
+        log("INFO", `Flow 出图成功 [${flowModel}] (x${images.length})`, {
           batchId,
           elapsedSec: Math.round((Date.now() - startMs) / 1000),
+          refDims: refDims || "无",
+          mappedAspect: finalAspect || "auto",
           outputs: images.map((i) => ({ file: basename(i.filePath), size: `${i.width}x${i.height}` })),
         });
         return images;
@@ -586,10 +770,19 @@ async function executeFlowBatch({ prompt, refFiles = [], aspectRatio, downloadQu
 /**
  * 通用智能并发调度器（对所有接入 127.0.0.1:8788 的软件与插件生效）：
  * 1. 单次请求带 n>=5 / candidateCount>=5 -> 自动压成 4 张
- * 2. 短窗口（默认 1.4s）内同图+同提示词并发 2~4 张 -> 自动合并为 1 次 Flow x2/x3/x4 提速
+ * 2. 短窗口（默认 1.4s）内同图+同提示词+同模型并发 2~4 张 -> 自动合并为 1 次 Flow x2/x3/x4 提速
  * 3. 同批或全局活跃并发 >= 5 张（开启 enforceMaxConcurrency 时）-> 自动压至 4 张，超出拦截并给清晰中文提示
  */
-function generateViaFlow({ prompt, refEntries = [], aspectRatio, downloadQuality, variants = 1 }) {
+function generateViaFlow({
+  prompt,
+  refEntries = [],
+  aspectRatio,
+  downloadQuality,
+  requestedModel = "",
+  requestedAspectRaw = "",
+  requestedSizeRaw = "",
+  variants = 1,
+}) {
   config = loadConfig();
   const cleanPrompt = sanitizeFlowPrompt(prompt);
   if (!cleanPrompt) return Promise.reject(new BridgeHttpError(400, "Prompt 不能为空。"));
@@ -602,17 +795,20 @@ function generateViaFlow({ prompt, refEntries = [], aspectRatio, downloadQuality
     reqCount = MAX_FLOW_CONCURRENCY;
   }
 
-  const refFiles = refEntries.slice(0, 3).map((r) => r.filePath);
-  const refHashes = refEntries.slice(0, 3).map((r) => r.hash || basename(r.filePath));
+  const flowModel = resolveFlowModel(requestedModel, config.defaultModel);
+  const refSlice = refEntries.slice(0, 3);
+  const refFiles = refSlice.map((r) => r.filePath);
+  const refMeta = refSlice.map((r) => ({ width: r.width, height: r.height }));
+  const refHashes = refSlice.map((r) => r.hash || basename(r.filePath));
   const resolvedQuality = downloadQuality || config.defaultDownloadQuality || "upscaled";
   const batchKey = createHash("sha256")
-    .update(JSON.stringify({ cleanPrompt, refHashes, aspectRatio: aspectRatio || "", resolvedQuality }))
+    .update(JSON.stringify({ cleanPrompt, refHashes, aspectRatio: aspectRatio || "", resolvedQuality, flowModel }))
     .digest("hex")
     .slice(0, 16);
 
   const enforce = config.enforceMaxConcurrency !== false;
 
-  // 情况 1：已存在同图+同提示词的聚合窗口 -> 合并进同一个 x2/x3/x4 批次
+  // 情况 1：已存在同图+同提示词+同模型的聚合窗口 -> 合并进同一个 x2/x3/x4 批次
   const existing = pendingBatches.get(batchKey);
   if (existing) {
     const remainingInBatch = MAX_FLOW_CONCURRENCY - existing.totalImages;
@@ -629,7 +825,6 @@ function generateViaFlow({ prompt, refEntries = [], aspectRatio, downloadQuality
           ),
         );
       }
-      // 未开启强制压限时，作为新独立批次排队
     } else {
       const granted = Math.min(reqCount, remainingInBatch);
       if (granted < reqCount) {
@@ -640,7 +835,7 @@ function generateViaFlow({ prompt, refEntries = [], aspectRatio, downloadQuality
       return new Promise((resolve, reject) => {
         existing.slots.push({ count: granted, resolve, reject });
         existing.totalImages += granted;
-        log("INFO", `同图并发已自动合并为 x${existing.totalImages} 并行生成`, { batchKey, slots: existing.slots.length });
+        log("INFO", `同图并发已自动合并为 x${existing.totalImages} 并行生成`, { batchKey, flowModel, slots: existing.slots.length });
       });
     }
   }
@@ -672,8 +867,13 @@ function generateViaFlow({ prompt, refEntries = [], aspectRatio, downloadQuality
       key: batchKey,
       prompt: cleanPrompt,
       refFiles,
+      refMeta,
       aspectRatio,
       downloadQuality: resolvedQuality,
+      flowModel,
+      clientModel: requestedModel,
+      requestedAspectRaw,
+      requestedSizeRaw,
       slots: [{ count: allowedFirst, resolve, reject }],
       totalImages: allowedFirst,
       timer: null,
@@ -690,8 +890,13 @@ function generateViaFlow({ prompt, refEntries = [], aspectRatio, downloadQuality
         const imgs = await executeFlowBatch({
           prompt: batch.prompt,
           refFiles: batch.refFiles,
+          refMeta: batch.refMeta,
           aspectRatio: batch.aspectRatio,
           downloadQuality: batch.downloadQuality,
+          flowModel: batch.flowModel,
+          clientModel: batch.clientModel,
+          requestedAspectRaw: batch.requestedAspectRaw,
+          requestedSizeRaw: batch.requestedSizeRaw,
           variants: batch.totalImages,
         });
         let cursor = 0;
@@ -701,7 +906,6 @@ function generateViaFlow({ prompt, refEntries = [], aspectRatio, downloadQuality
           if (slice.length > 0) {
             slot.resolve(slice);
           } else if (imgs.length > 0) {
-            // 若 Flow 某一张安全拦截少吐了一张，兜底复用已有图避免客户端报错崩溃
             slot.resolve([imgs[imgs.length - 1]]);
           } else {
             slot.reject(new Error("Flow 未返回任何可用图片"));
@@ -755,6 +959,9 @@ async function handleGeminiGenerate(req, res, pathname, bodyObj, isStream) {
     refEntries: savedRefs,
     aspectRatio,
     downloadQuality,
+    requestedModel: modelName,
+    requestedAspectRaw: requestedAspect ? String(requestedAspect) : "",
+    requestedSizeRaw: requestedSize ? String(requestedSize) : "",
     variants: Number(genCfg?.candidateCount || 1),
   });
 
@@ -797,13 +1004,18 @@ async function handleOpenAiImagesGenerate(req, res, bodyObj) {
   for (const item of [].concat(bodyObj?.image || [], bodyObj?.images || [], bodyObj?.reference_images || []).slice(0, 3)) {
     if (typeof item === "string" && item.trim()) savedRefs.push(await saveRefImageFromData(item.trim()));
   }
-  const aspectRatio = parseAspectRatio(bodyObj?.aspect_ratio || bodyObj?.size, savedRefs[0]?.width, savedRefs[0]?.height);
+  const requestedAspectRaw = String(bodyObj?.aspect_ratio || bodyObj?.size || "").trim();
+  const requestedSizeRaw = String(bodyObj?.image_size || bodyObj?.quality || "").trim();
+  const aspectRatio = parseAspectRatio(requestedAspectRaw, savedRefs[0]?.width, savedRefs[0]?.height);
   const downloadQuality = resolveDownloadQuality(bodyObj?.image_size || bodyObj?.quality);
   const images = await generateViaFlow({
     prompt,
     refEntries: savedRefs,
     aspectRatio,
     downloadQuality,
+    requestedModel: String(bodyObj?.model || ""),
+    requestedAspectRaw,
+    requestedSizeRaw,
     variants: n,
   });
   const baseUrl = `http://${req.headers.host || `${HOST}:${PORT}`}`;
@@ -829,11 +1041,16 @@ async function handleOpenAiImagesEdit(req, res, rawBuf, contentType) {
     if (!existsSync(filePath)) writeFileSync(filePath, f.data);
     savedRefs.push({ filePath, hash, ...meta });
   }
+  const requestedAspectRaw = String(fields.size || fields.aspect_ratio || "").trim();
+  const requestedSizeRaw = String(fields.quality || fields.image_size || "").trim();
   const images = await generateViaFlow({
     prompt: String(fields.prompt || "").trim() || "Edit and refine the image naturally.",
     refEntries: savedRefs,
-    aspectRatio: parseAspectRatio(fields.size || fields.aspect_ratio, savedRefs[0]?.width, savedRefs[0]?.height),
+    aspectRatio: parseAspectRatio(requestedAspectRaw, savedRefs[0]?.width, savedRefs[0]?.height),
     downloadQuality: resolveDownloadQuality(fields.quality || fields.image_size),
+    requestedModel: String(fields.model || ""),
+    requestedAspectRaw,
+    requestedSizeRaw,
     variants: Math.max(1, Number(fields.n || 1)),
   });
   const baseUrl = `http://${req.headers.host || `${HOST}:${PORT}`}`;
@@ -865,15 +1082,16 @@ async function handleOpenAiChatCompletions(req, res, bodyObj) {
   }
   const savedRefs = [];
   for (const u of rawImages.slice(0, 3)) savedRefs.push(await saveRefImageFromData(u));
+  const requestedAspectRaw = String(bodyObj?.aspect_ratio || bodyObj?.size || bodyObj?.extra_body?.aspect_ratio || "").trim();
+  const requestedSizeRaw = String(bodyObj?.image_size || bodyObj?.quality || "").trim();
   const images = await generateViaFlow({
     prompt: textParts.join("\n").trim() || "Refine the reference image naturally.",
     refEntries: savedRefs,
-    aspectRatio: parseAspectRatio(
-      bodyObj?.aspect_ratio || bodyObj?.size || bodyObj?.extra_body?.aspect_ratio,
-      savedRefs[0]?.width,
-      savedRefs[0]?.height,
-    ),
+    aspectRatio: parseAspectRatio(requestedAspectRaw, savedRefs[0]?.width, savedRefs[0]?.height),
     downloadQuality: resolveDownloadQuality(bodyObj?.image_size || bodyObj?.quality),
+    requestedModel: model,
+    requestedAspectRaw,
+    requestedSizeRaw,
     variants: Math.max(1, Number(bodyObj?.n || 1)),
   });
   const img = images[0];
@@ -950,10 +1168,12 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true,
         service: "flow-bridge",
-        version: "1.1.0",
+        version: APP_VERSION,
         flowMcpAlive: await isFlowMcpAlive(),
         flowProject: config.flowProjectName,
+        defaultModel: config.defaultModel,
         defaultDownloadQuality: config.defaultDownloadQuality,
+        accountTier: accountState.tier,
         maxConcurrency: MAX_FLOW_CONCURRENCY,
         inFlightImages: getInFlightImageCount(),
       });
@@ -967,10 +1187,15 @@ const server = createServer(async (req, res) => {
       const running = [...runningBatches.values()];
       const earliest = running.length ? Math.min(...running.map((b) => b.startedAt)) : null;
       return sendJson(res, 200, {
-        version: "1.1.0",
+        version: APP_VERSION,
         config,
         flowMcpAlive,
         flow,
+        account: accountState,
+        usage: getTodayUsageSummary(accountState, config.customDailyLimit),
+        tierSpecs: TIER_SPECS,
+        availableModels: FLOW_IMAGE_MODELS,
+        lastSizeTrace,
         browsers: detectBrowsers(config.customBrowserPath),
         activeBrowser: resolveBestBrowser(config.customBrowserPath),
         autostart: getAutostartStatus(),
@@ -990,10 +1215,37 @@ const server = createServer(async (req, res) => {
       });
     }
 
+    if (req.method === "POST" && pathname === "/api/panel/detect-account") {
+      const detected = await refreshAccountTier(true);
+      return sendJson(res, 200, {
+        ok: true,
+        account: detected,
+        usage: getTodayUsageSummary(detected, config.customDailyLimit),
+        config,
+      });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/reset-usage") {
+      resetTodayUsage();
+      log("INFO", "已手动清零今日额度计数");
+      return sendJson(res, 200, {
+        ok: true,
+        usage: getTodayUsageSummary(accountState, config.customDailyLimit),
+      });
+    }
+
     if (req.method === "POST" && pathname === "/api/panel/config") {
       const patch = JSON.parse((await readBody(req, 64 * 1024)).toString("utf8") || "{}");
+      if (patch.defaultDownloadQuality) {
+        const qCheck = enforceTierQuality(patch.defaultDownloadQuality, accountState.tier);
+        if (qCheck.downgraded) {
+          patch.defaultDownloadQuality = qCheck.quality;
+          log("WARN", qCheck.reason);
+        }
+      }
       config = saveConfig(patch);
       log("INFO", "已保存设置", {
+        model: config.defaultModel,
         quality: config.defaultDownloadQuality,
         enforceMaxConcurrency: config.enforceMaxConcurrency,
         closeAction: config.closeAction,
@@ -1060,28 +1312,37 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    // 5. 模型列表与余额探活
+    // 5. 模型列表与余额探活（直接向客户端暴露 Google Flow 3 款 0 积分模型 + 兼容别名）
     if (req.method === "GET" && (pathname === "/v1/models" || pathname === "/models")) {
       const now = Math.floor(Date.now() / 1000);
       return sendJson(res, 200, {
         object: "list",
-        data: EXPOSED_MODELS.map((id) => ({ id, object: "model", created: now, owned_by: "google-flow-local" })),
+        data: MODEL_CATALOG.map((m) => ({
+          id: m.id,
+          object: "model",
+          created: now,
+          owned_by: "google-flow-local",
+          description: m.displayName,
+        })),
       });
     }
     if (req.method === "GET" && pathname === "/v1beta/models") {
       return sendJson(res, 200, {
-        models: EXPOSED_MODELS.map((id) => ({
-          name: `models/${id}`,
-          displayName: id,
+        models: MODEL_CATALOG.map((m) => ({
+          name: `models/${m.id}`,
+          displayName: m.displayName,
+          description: `Google Flow 本地直连模型 -> ${m.flowModel || config.defaultModel}`,
           supportedGenerationMethods: ["generateContent", "streamGenerateContent"],
         })),
       });
     }
     if (req.method === "GET" && /^\/v1beta\/models\/[^/]+$/.test(pathname)) {
       const id = decodeURIComponent(pathname.split("/").pop());
+      const found = MODEL_CATALOG.find((m) => m.id === id);
       return sendJson(res, 200, {
         name: `models/${id}`,
-        displayName: id,
+        displayName: found?.displayName || id,
+        description: `Google Flow 本地直连模型 -> ${resolveFlowModel(id, config.defaultModel)}`,
         supportedGenerationMethods: ["generateContent", "streamGenerateContent"],
       });
     }
@@ -1089,10 +1350,21 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, { object: "billing_subscription", has_payment_method: true, hard_limit_usd: 999.0, system_hard_limit_usd: 999.0 });
     }
     if (req.method === "GET" && (pathname === "/v1/dashboard/billing/usage" || pathname === "/dashboard/billing/usage")) {
-      return sendJson(res, 200, { object: "list", total_usage: 0 });
+      const u = getTodayUsageSummary(accountState, config.customDailyLimit);
+      return sendJson(res, 200, { object: "list", total_usage: Math.round(u.savedUsd * 100) });
     }
     if (req.method === "GET" && (pathname === "/v1/token/quota" || pathname === "/api/user/self")) {
-      return sendJson(res, 200, { success: true, data: { quota: 500000000, used_quota: 0, unlimited_quota: true } });
+      const u = getTodayUsageSummary(accountState, config.customDailyLimit);
+      return sendJson(res, 200, {
+        success: true,
+        data: {
+          quota: 500000000,
+          used_quota: u.totalImages,
+          unlimited_quota: true,
+          account_tier: accountState.tier,
+          today_images: u.totalImages,
+        },
+      });
     }
 
     // 6. Gemini 原生生图
@@ -1132,10 +1404,12 @@ server.headersTimeout = 60_000;
 server.keepAliveTimeout = 900_000;
 
 server.listen(PORT, HOST, () => {
-  log("INFO", "FlowBridge v1.1.0 网关已启动", {
+  log("INFO", `FlowBridge v${APP_VERSION} 网关已启动`, {
     panel: `http://${HOST}:${PORT}/`,
     flowMcp: FLOW_BASE,
+    model: config.defaultModel,
     quality: config.defaultDownloadQuality,
+    tier: accountState.tier,
     maxConcurrency: MAX_FLOW_CONCURRENCY,
   });
 });

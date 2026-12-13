@@ -423,6 +423,183 @@
     .log-warn { color: var(--amber); }
     .log-err { color: var(--red); }
 
+    /* 会员档位与每日额度计费卡片 */
+    .tier-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      margin-left: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text-dim);
+    }
+    .tier-pill.tier-ultra {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.28), rgba(245, 158, 11, 0.24));
+      border-color: rgba(216, 180, 254, 0.55);
+      color: #f5d0fe;
+    }
+    .tier-pill.tier-pro {
+      background: linear-gradient(135deg, rgba(93, 124, 255, 0.25), rgba(56, 211, 159, 0.2));
+      border-color: rgba(108, 140, 255, 0.55);
+      color: #c5d6ff;
+    }
+    .tier-pill.tier-plus {
+      background: rgba(56, 211, 159, 0.16);
+      border-color: rgba(56, 211, 159, 0.45);
+      color: #9ff3d4;
+    }
+    .tier-pill.tier-free {
+      background: rgba(148, 163, 184, 0.14);
+      border-color: rgba(148, 163, 184, 0.35);
+      color: #cbd5e1;
+    }
+    .tier-pill.tier-unknown {
+      background: rgba(246, 183, 60, 0.12);
+      border-color: rgba(246, 183, 60, 0.35);
+      color: #ffd98a;
+    }
+    .card-head-left {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .card-head-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-mini {
+      padding: 3px 9px;
+      font-size: 11px;
+      border-radius: 6px;
+    }
+    .quota-layout {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 12px;
+      align-items: stretch;
+    }
+    .quota-bars {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 9px;
+    }
+    .q-row-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 11.5px;
+      margin-bottom: 4px;
+    }
+    .q-label { color: #dce3f5; font-weight: 500; }
+    .q-nums { font-family: Consolas, monospace; font-size: 11px; color: var(--text-dim); }
+    .q-track {
+      height: 7px;
+      border-radius: 999px;
+      background: #0a0c12;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+    }
+    .q-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #5d7cff, #38d39f);
+      transition: width 0.3s ease;
+    }
+    .q-fill.warn { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    .q-fill.full { background: linear-gradient(90deg, #ef4444, #ff6b72); }
+    .quota-kpis {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+    .kpi-box {
+      background: #0d1017;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .kpi-label { font-size: 10.5px; color: var(--text-muted); margin-bottom: 3px; }
+    .kpi-val {
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 14px;
+      font-weight: 700;
+      color: #e9f0ff;
+      line-height: 1.2;
+    }
+    .kpi-val.mint { color: var(--mint); }
+    .kpi-sub {
+      margin-top: 3px;
+      font-size: 10px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .quota-footnote {
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    /* 尺寸与模型全链路追踪条 */
+    .trace-box {
+      background: #0d1017;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 11px;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      line-height: 1.55;
+    }
+    .trace-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .trace-item small {
+      display: block;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+    .trace-item span {
+      font-family: Consolas, monospace;
+      color: #d7e4ff;
+      font-size: 11.5px;
+      user-select: text;
+    }
+    .trace-note {
+      margin-top: 6px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(246, 183, 60, 0.11);
+      border: 1px solid rgba(246, 183, 60, 0.28);
+      color: #ffd98a;
+      font-size: 11px;
+    }
+    select option:disabled {
+      color: #657089;
+      background: #10131c;
+    }
+
+    @media (max-width: 720px) {
+      .quota-layout, .quota-kpis, .trace-grid { grid-template-columns: 1fr; }
+    }
+
     footer {
       display: flex;
       align-items: center;
@@ -472,9 +649,9 @@
         <div>
           <div class="brand-title">
             <h1>FlowBridge</h1>
-            <span class="ver-pill" id="verPill">v1.1.0</span>
+            <span class="ver-pill" id="verPill">v1.2.0</span>
           </div>
-          <p>Google Flow (Nano Banana 3 · 0 积分) 本地通用 Gemini / OpenAI 网关</p>
+          <p>Google Flow (Nano Banana 3 / 2.1 / 2 Lite · 0 积分) 本地通用 Gemini / OpenAI 网关</p>
         </div>
       </div>
       <div class="status-pill">
@@ -518,6 +695,50 @@
       </div>
     </div>
 
+    <!-- 账号会员档位自动识别 & 每日额度计费进度条 -->
+    <div class="card">
+      <div class="card-head">
+        <div class="card-head-left">
+          <span class="card-title">会员档位与今日额度计费</span>
+          <span class="tier-pill tier-unknown" id="tierPill">待检测</span>
+          <span class="card-hint" id="tierUnlockText" style="margin-left:6px;">登录后自动识别并解锁对应分辨率</span>
+        </div>
+        <div class="card-head-right">
+          <button class="btn-mini" id="btnDetectAccount">重新识别账号</button>
+          <button class="btn-mini" id="btnResetUsage">清零今日计数</button>
+        </div>
+      </div>
+      <div class="quota-layout">
+        <div class="quota-bars" id="quotaBars">
+          <div class="q-row">
+            <div class="q-row-head"><span class="q-label">等待读取会员额度...</span><span class="q-nums">0 / --</span></div>
+            <div class="q-track"><div class="q-fill" style="width:0%"></div></div>
+          </div>
+        </div>
+        <div class="quota-kpis">
+          <div class="kpi-box">
+            <div class="kpi-label">今日成功出图</div>
+            <div class="kpi-val" id="kpiTotal">0 张</div>
+            <div class="kpi-sub" id="kpiModelDist">暂无出图记录</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">今日已省 API 费</div>
+            <div class="kpi-val mint" id="kpiSaved">¥0.00</div>
+            <div class="kpi-sub" id="kpiSavedUsd">$0.00 · 失败不计</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">Flow 视频积分</div>
+            <div class="kpi-val" id="kpiCredits">--</div>
+            <div class="kpi-sub" id="kpiCreditsReset">生图 0 积分消耗</div>
+          </div>
+        </div>
+      </div>
+      <div class="quota-footnote">
+        <span id="quotaRuleHint">每日额度按 24h 滚动周期参考估算（Pro/Plus 最高原生 2K · Ultra 全解锁至 8K），生成失败或安全拦截不计次。</span>
+        <span id="quotaDateText"></span>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-head">
         <span class="card-title">快捷操作</span>
@@ -554,24 +775,33 @@
         </div>
       </div>
       <div class="tips">
-        <b>修图轮椅 V7</b>：格式选 <code>Gemini 生图格式</code> · 验证选 <code>标准 Bearer</code> · 模型任选 NB3/Gemini 图像模型。<br/>
+        <b>可直接拉取并切换的 Flow 模型</b>：<code>nano-banana-3</code> · <code>nano-banana-2.1</code> · <code>nano-banana-2-lite</code>（在软件点「测试连接 / 获取模型」即可读出并自由切换）。<br/>
+        <b>修图轮椅 V7</b>：格式选 <code>Gemini 生图格式</code> · 验证选 <code>标准 Bearer</code> · 选以上任一 NB 模型即可。<br/>
         <b>其他软件（PS 插件 / Cherry Studio / ChatBox / ComfyUI）</b>：同时支持 <code>/v1beta/models/...:generateContent</code>、<code>/v1/images/generations</code>、<code>/v1/images/edits</code> 与 <code>/v1/chat/completions</code>。
       </div>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <span class="card-title">运行与并发设置</span>
+        <span class="card-title">运行与模型设置</span>
         <button class="primary" id="btnSaveCfg" style="padding:4px 12px;">保存设置</button>
       </div>
       <div class="form-grid">
         <div class="field">
-          <label>默认下载画质（Ultra 号可尝鲜 4K/8K，Pro 号自动降级 2K）</label>
+          <label>默认图像模型（客户端未指定 NB3 / 2.1 / 2 Lite 时使用）</label>
+          <select id="cfgModel">
+            <option value="Nano Banana 3">Nano Banana 3（最新旗舰 · 14 种比例 · 推荐）</option>
+            <option value="Nano Banana 2.1">Nano Banana 2.1（经典均衡 · 14 种比例）</option>
+            <option value="Nano Banana 2 Lite">Nano Banana 2 Lite（轻量极速 · 5 种经典比例）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label id="qualityFieldLabel">默认下载画质（按账号会员权限自动解锁）</label>
           <select id="cfgQuality">
-            <option value="upscaled">2K 高清放大（Pro 推荐 · 0 积分）</option>
-            <option value="original">1K 原图极速（出图最快）</option>
-            <option value="upscaled_4k">4K 超分（需 Ultra，Pro 自动降级 2K）</option>
-            <option value="upscaled_8k">8K 超分（需 Ultra，Pro 自动降级 2K）</option>
+            <option value="upscaled" id="opt2k">2K 高清（Pro/Plus 推荐 · 0 积分）</option>
+            <option value="original" id="opt1k">1K 原图极速（出图最快）</option>
+            <option value="upscaled_4k" id="opt4k">4K 超分（需 Ultra 会员自动解锁）</option>
+            <option value="upscaled_8k" id="opt8k">8K 超分（需 Ultra 会员自动解锁）</option>
           </select>
         </div>
         <div class="field">
@@ -593,6 +823,10 @@
             <option value="exit">直接彻底退出软件并释放全部端口</option>
           </select>
         </div>
+        <div class="field">
+          <label>自定义每日主额度上限（填 0 则按会员档位自动套用）</label>
+          <input type="number" id="cfgDailyLimit" min="0" max="5000" placeholder="0 = 按账号档位自动估算" />
+        </div>
       </div>
       <div class="switches">
         <label class="switch-item">
@@ -607,6 +841,16 @@
           <input type="checkbox" id="cfgCloseBrowser" />
           <span>彻底退出时同步关闭独立 Flow 浏览器</span>
         </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">最近一次请求尺寸与模型全链路监听</span>
+        <span class="card-hint" id="traceTimeText">等待请求</span>
+      </div>
+      <div class="trace-box" id="traceBox">
+        等待首次生图请求……（若修图轮椅将非常规 PS 选区自动扩为 1:1 发图，此处会如实记录参考图实测像素、Flow 比例与最终回传尺寸）
       </div>
     </div>
 
@@ -687,22 +931,128 @@
     }
 
     function qualityLabel(q) {
-      if (q === "original") return "1K 极速";
-      if (q === "upscaled_4k") return "4K (Ultra)";
-      if (q === "upscaled_8k") return "8K (Ultra)";
+      if (q === "original") return "1K 原图";
+      if (q === "upscaled_4k") return "4K 超分";
+      if (q === "upscaled_8k") return "8K 超分";
       return "2K 高清";
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderAccountAndQuota(s) {
+      const acc = s.account || { tier: "unknown", spec: { label: "待检测会员档位", badge: "WAIT", allowedQualities: ["original", "upscaled"], maxResolutionLabel: "2K（待检测）" } };
+      const spec = acc.spec || { label: "待检测", badge: "WAIT", allowedQualities: ["original", "upscaled"], maxResolutionLabel: "2K" };
+      const usage = s.usage || { date: "", totalImages: 0, byModel: {}, savedUsd: 0, savedCny: 0, bars: [] };
+      const isUltra = acc.tier === "ultra";
+
+      // 1. 会员档位徽章与解锁说明
+      const pill = document.getElementById("tierPill");
+      pill.className = "tier-pill tier-" + (acc.tier || "unknown");
+      pill.textContent = spec.badge + " · " + spec.label;
+      document.getElementById("tierUnlockText").textContent = "已解锁：" + (spec.maxResolutionLabel || "2K");
+
+      // 2. 按会员权限自动锁定/解锁分辨率选项（无需手动猜测）
+      const opt2k = document.getElementById("opt2k");
+      const opt1k = document.getElementById("opt1k");
+      const opt4k = document.getElementById("opt4k");
+      const opt8k = document.getElementById("opt8k");
+      if (acc.tier === "free") {
+        opt2k.textContent = "2K 放大（Free 200 次/日 · 0 积分）";
+        opt1k.textContent = "1K 原生（Free 20 张/日 · 0 积分）";
+      } else if (isUltra) {
+        opt2k.textContent = "2K 原生高清（Ultra 300 张/日 · 0 积分）";
+        opt1k.textContent = "1K 原生极速（Ultra 600 张/日 · 0 积分）";
+      } else if (acc.tier === "pro" || acc.tier === "plus") {
+        opt2k.textContent = "2K 原生高清（" + spec.badge + " 75 张/日 · 0 积分）";
+        opt1k.textContent = "1K 原生极速（" + spec.badge + " 150 张/日 · 0 积分）";
+      } else {
+        opt2k.textContent = "2K 高清（推荐 · 0 积分）";
+        opt1k.textContent = "1K 原图极速（出图最快）";
+      }
+
+      opt4k.disabled = !isUltra;
+      opt8k.disabled = !isUltra;
+      opt4k.textContent = isUltra ? "4K 超分（Ultra 已自动解锁 · 200 张/日）" : "4K 超分（未解锁 · 仅 Google AI Ultra 可用）";
+      opt8k.textContent = isUltra ? "8K 超分（Ultra 已自动解锁 · 50 张/日）" : "8K 超分（未解锁 · 仅 Google AI Ultra 可用）";
+      document.getElementById("qualityFieldLabel").textContent = isUltra
+        ? "默认下载画质（Ultra 已全解锁 1K / 2K / 4K / 8K）"
+        : "默认下载画质（" + spec.badge + " 自动锁至 2K，4K/8K 需 Ultra）";
+
+      // 3. 每日额度进度条
+      const barsEl = document.getElementById("quotaBars");
+      barsEl.innerHTML = "";
+      for (const bar of usage.bars || []) {
+        const limit = Math.max(1, Number(bar.limit || 1));
+        const used = Math.max(0, Number(bar.used || 0));
+        const pct = Math.min(100, Math.round((used / limit) * 100));
+        const remain = Math.max(0, limit - used);
+        const fillClass = pct >= 95 ? "q-fill full" : pct >= 75 ? "q-fill warn" : "q-fill";
+        const row = document.createElement("div");
+        row.className = "q-row";
+        row.innerHTML =
+          '<div class="q-row-head"><span class="q-label">' + escapeHtml(bar.label) + '</span>' +
+          '<span class="q-nums">' + used + ' / ' + limit + ' 张（余 ' + remain + '）</span></div>' +
+          '<div class="q-track"><div class="' + fillClass + '" style="width:' + pct + '%"></div></div>';
+        barsEl.appendChild(row);
+      }
+
+      // 4. KPI 摘要
+      document.getElementById("kpiTotal").textContent = (usage.totalImages || 0) + " 张";
+      const modelEntries = Object.entries(usage.byModel || {});
+      document.getElementById("kpiModelDist").textContent = modelEntries.length
+        ? modelEntries.map(([k, v]) => k.replace("Nano Banana ", "NB") + "×" + v).join(" · ")
+        : "今日暂无出图";
+
+      document.getElementById("kpiSaved").textContent = "¥" + Number(usage.savedCny || 0).toFixed(2);
+      document.getElementById("kpiSavedUsd").textContent = "$" + Number(usage.savedUsd || 0).toFixed(2) + " · 失败不计次";
+
+      document.getElementById("kpiCredits").textContent =
+        typeof acc.creditsRemaining === "number" ? acc.creditsRemaining.toLocaleString("en-US") : "--";
+      document.getElementById("kpiCreditsReset").textContent = acc.creditsResetText
+        ? acc.creditsResetText + " · 生图不扣"
+        : "生图 0 积分消耗";
+      document.getElementById("quotaDateText").textContent = usage.date ? "统计日期：" + usage.date : "";
+    }
+
+    function renderSizeTrace(trace) {
+      const timeEl = document.getElementById("traceTimeText");
+      const box = document.getElementById("traceBox");
+      if (!trace) {
+        timeEl.textContent = "等待请求";
+        return;
+      }
+      timeEl.textContent = "记录于 " + trace.time + " · x" + (trace.variants || 1);
+      const notes = [trace.aspectDowngradedNote, trace.qualityDowngradedNote].filter(Boolean);
+      box.innerHTML =
+        '<div class="trace-grid">' +
+        '<div class="trace-item"><small>模型路由（客户端 → Flow）</small><span>' + escapeHtml(trace.clientModel) + " → " + escapeHtml(trace.flowModel) + "</span></div>" +
+        '<div class="trace-item"><small>客户端请求尺寸 / 参考图实测</small><span>' + escapeHtml(trace.requestedAspectRaw) + " / " + escapeHtml(trace.refDimensions) + "</span></div>" +
+        '<div class="trace-item"><small>Flow 实际提交比例 & 画质</small><span>' + escapeHtml(trace.mappedAspect) + " · " + escapeHtml(qualityLabel(trace.qualityApplied)) + "</span></div>" +
+        '<div class="trace-item"><small>最终回传图像像素</small><span>' + escapeHtml(trace.outputDimensions) + "</span></div>" +
+        "</div>" +
+        (notes.length ? '<div class="trace-note">自动适配提示：' + escapeHtml(notes.join("；")) + "</div>" : "");
     }
 
     function applyState(s) {
       const cfg = s.config || {};
       const conc = s.concurrency || { activeImages: 0, maxConcurrency: 4, mergedBatches: 0, clampedCount: 0, elapsedSec: 0 };
 
-      document.getElementById("verPill").textContent = "v" + (s.version || "1.1.0");
+      document.getElementById("verPill").textContent = "v" + (s.version || "1.2.0");
       document.getElementById("gwPortText").textContent = ":" + cfg.port;
       document.getElementById("mcpPortText").textContent = ":" + cfg.flowMcpPort;
       document.getElementById("urlVal").textContent = "http://" + cfg.host + ":" + cfg.port + "/";
-      document.getElementById("gwModeText").textContent = qualityLabel(cfg.defaultDownloadQuality) + " · 死守 0 积分";
+      document.getElementById("gwModeText").textContent =
+        (cfg.defaultModel || "Nano Banana 3").replace("Nano Banana ", "NB") + " · " + qualityLabel(cfg.defaultDownloadQuality) + " · 0 积分";
       document.getElementById("outputPathHint").textContent = "输出目录: " + (s.outputRoot || "");
+
+      renderAccountAndQuota(s);
+      renderSizeTrace(s.lastSizeTrace);
 
       document.getElementById("concMeter").textContent = conc.activeImages + " / " + conc.maxConcurrency;
       document.getElementById("concStats").textContent = "已合并 " + conc.mergedBatches + " 批 · 已压限 " + conc.clampedCount + " 张";
@@ -753,10 +1103,15 @@
       }
 
       if (!dirtyForm) {
-        document.getElementById("cfgQuality").value = cfg.defaultDownloadQuality || "upscaled";
+        document.getElementById("cfgModel").value = cfg.defaultModel || "Nano Banana 3";
+        const qSel = document.getElementById("cfgQuality");
+        const desiredQ = cfg.defaultDownloadQuality || "upscaled";
+        const opt = qSel.querySelector('option[value="' + desiredQ + '"]');
+        qSel.value = opt && !opt.disabled ? desiredQ : "upscaled";
         document.getElementById("cfgPauseMin").value = cfg.pauseMinSeconds ?? 5;
         document.getElementById("cfgPauseMax").value = cfg.pauseMaxSeconds ?? 15;
         document.getElementById("cfgCloseAction").value = cfg.closeAction || "ask";
+        document.getElementById("cfgDailyLimit").value = cfg.customDailyLimit ?? 0;
         document.getElementById("cfgEnforce4").checked = cfg.enforceMaxConcurrency !== false;
         document.getElementById("cfgAutostart").checked = Boolean(s.autostart?.enabled);
         document.getElementById("cfgCloseBrowser").checked = Boolean(cfg.closeBrowserOnExit);
@@ -768,10 +1123,10 @@
         optAuto.textContent = "自动优先探测（" + (s.activeBrowser ? s.activeBrowser.name : "未检测到") + "）";
         sel.appendChild(optAuto);
         for (const b of s.browsers || []) {
-          const opt = document.createElement("option");
-          opt.value = b.path;
-          opt.textContent = b.name;
-          sel.appendChild(opt);
+          const optB = document.createElement("option");
+          optB.value = b.path;
+          optB.textContent = b.name;
+          sel.appendChild(optB);
         }
         sel.value = cfg.customBrowserPath || "";
       }
@@ -790,9 +1145,36 @@
       }
     }
 
-    for (const id of ["cfgQuality", "cfgBrowser", "cfgPauseMin", "cfgPauseMax", "cfgCloseAction", "cfgEnforce4", "cfgCloseBrowser"]) {
+    for (const id of ["cfgModel", "cfgQuality", "cfgBrowser", "cfgPauseMin", "cfgPauseMax", "cfgCloseAction", "cfgDailyLimit", "cfgEnforce4", "cfgCloseBrowser"]) {
       document.getElementById(id).addEventListener("change", () => { dirtyForm = true; });
     }
+
+    document.getElementById("btnDetectAccount").addEventListener("click", async () => {
+      const btn = document.getElementById("btnDetectAccount");
+      btn.disabled = true;
+      btn.textContent = "识别中...";
+      try {
+        const r = await api("/api/panel/detect-account", "POST", {});
+        showToast("已识别：" + (r.account?.spec?.label || r.account?.tier) + "（已按权限同步画质）");
+        dirtyForm = false;
+        refreshState(true);
+      } catch (e) {
+        showToast("识别失败: " + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "重新识别账号";
+      }
+    });
+
+    document.getElementById("btnResetUsage").addEventListener("click", async () => {
+      try {
+        await api("/api/panel/reset-usage", "POST", {});
+        showToast("今日额度计数已清零");
+        refreshState(false);
+      } catch (e) {
+        showToast("清零失败: " + e.message);
+      }
+    });
 
     document.getElementById("cfgAutostart").addEventListener("change", async (ev) => {
       const enabled = ev.target.checked;
@@ -808,11 +1190,13 @@
     document.getElementById("btnSaveCfg").addEventListener("click", async () => {
       try {
         await api("/api/panel/config", "POST", {
+          defaultModel: document.getElementById("cfgModel").value,
           defaultDownloadQuality: document.getElementById("cfgQuality").value,
           customBrowserPath: document.getElementById("cfgBrowser").value,
           pauseMinSeconds: Number(document.getElementById("cfgPauseMin").value),
           pauseMaxSeconds: Number(document.getElementById("cfgPauseMax").value),
           closeAction: document.getElementById("cfgCloseAction").value,
+          customDailyLimit: Math.max(0, Number(document.getElementById("cfgDailyLimit").value) || 0),
           enforceMaxConcurrency: document.getElementById("cfgEnforce4").checked,
           closeBrowserOnExit: document.getElementById("cfgCloseBrowser").checked,
         });

@@ -20,7 +20,9 @@ export const DEFAULT_CONFIG = {
   flowMcpPort: 8787,
   cdpPort: 9333,
   flowProjectName: "FlowBridgeNB3",
-  defaultDownloadQuality: "upscaled", // "upscaled" = 2K (or best available), "original" = 1K, "upscaled_4k", "upscaled_8k"
+  defaultModel: "Nano Banana 3", // Flow 默认图像模型：Nano Banana 3 / Nano Banana 2.1 / Nano Banana 2 Lite
+  defaultDownloadQuality: "upscaled", // "upscaled" = 2K, "original" = 1K, "upscaled_4k", "upscaled_8k"
+  customDailyLimit: 0, // 0 = 按自动识别的账号会员档位套用官方参考日限额
   customBrowserPath: "",
   pauseMinSeconds: 5,
   pauseMaxSeconds: 15,
@@ -53,6 +55,9 @@ export function saveConfig(patch) {
   merged.pauseMaxSeconds = Math.max(merged.pauseMinSeconds, Math.min(180, Number(merged.pauseMaxSeconds) || 15));
   merged.waitTimeoutSeconds = Math.max(60, Math.min(900, Number(merged.waitTimeoutSeconds) || 360));
   merged.coalesceWindowMs = Math.max(200, Math.min(5000, Number(merged.coalesceWindowMs) || 1400));
+  const validModels = new Set(["Nano Banana 3", "Nano Banana 2.1", "Nano Banana 2 Lite"]);
+  merged.defaultModel = validModels.has(merged.defaultModel) ? merged.defaultModel : "Nano Banana 3";
+  merged.customDailyLimit = Math.max(0, Math.min(5000, Number(merged.customDailyLimit) || 0));
   const validQ = new Set(["original", "upscaled", "upscaled_4k", "upscaled_8k"]);
   merged.defaultDownloadQuality = validQ.has(merged.defaultDownloadQuality) ? merged.defaultDownloadQuality : "upscaled";
   merged.enforceMaxConcurrency = merged.enforceMaxConcurrency !== false;

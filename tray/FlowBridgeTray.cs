@@ -245,7 +245,7 @@ namespace FlowBridgeTray
             appRoot = root;
             panelUrl = url;
 
-            Text = "FlowBridge · Nano Banana 3 本地网关";
+            Text = "FlowBridge v1.2 · Nano Banana 本地网关";
             Icon = appIcon;
             StartPosition = FormStartPosition.CenterScreen;
             float scale = 1.0f;
@@ -255,8 +255,8 @@ namespace FlowBridgeTray
             }
             catch { }
             var work = Screen.PrimaryScreen.WorkingArea;
-            int targetW = Math.Min((int)(920 * scale), (int)(work.Width * 0.90));
-            int targetH = Math.Min((int)(850 * scale), (int)(work.Height * 0.90));
+            int targetW = Math.Min((int)(930 * scale), (int)(work.Width * 0.90));
+            int targetH = Math.Min((int)(890 * scale), (int)(work.Height * 0.90));
             ClientSize = new Size(targetW, targetH);
             MinimumSize = new Size(Math.Min((int)(760 * scale), targetW), Math.Min((int)(620 * scale), targetH));
             BackColor = Color.FromArgb(11, 13, 19);
@@ -529,7 +529,7 @@ namespace FlowBridgeTray
             trayIcon = new NotifyIcon
             {
                 Icon = appIcon,
-                Text = "FlowBridge v1.1 · NB3 本地网关 (:" + bridgePort + ")",
+                Text = "FlowBridge v1.2 · NB3 本地网关 (:" + bridgePort + ")",
                 ContextMenuStrip = menu,
                 Visible = true,
             };

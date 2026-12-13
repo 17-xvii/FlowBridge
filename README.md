@@ -1,6 +1,6 @@
 # FlowBridge
 
-**把 Google Flow 的 Nano Banana 3（0 积分生图 / 2K 放大）封装成标准 Gemini / OpenAI 本地 API 的 Windows 托盘工具。**
+**把 Google Flow 的 Nano Banana 3 / 2.1 / 2 Lite（0 积分生图与 2K/4K/8K 放大）封装成标准 Gemini / OpenAI 本地 API 的 Windows 托盘工具。**
 
 无需付费 API Key，不经第三方中转服务器，完全运行在你自己的电脑本地——打开即用、常驻右下角系统托盘、无黑框、右键彻底退出释放全部端口，适配所有支持自定义 **Base URL + API Key** 的 AI 绘画、修图与对话客户端。
 
@@ -9,21 +9,37 @@
 ## 核心特性
 
 - **原生深色 WebView2 桌面窗口 + 系统托盘常驻**：原生 `.NET` + WebView2 窗口（`FlowBridge.exe`，约 29 KB），支持 Windows 沉浸式深色标题栏、任务栏高清 `FB` 图标、极细暗色胶囊滚动条；点右上角 `×` 弹出 **A. 彻底退出软件 / B. 隐藏到托盘** 二选一弹窗；内置 Windows **Job Object** 进程组管理，彻底退出时自动连根清理 `8787` / `8788` 全部子进程与端口，不留僵尸进程。
+- **三款 Flow 模型暴露与真实切换**：`/v1/models` 和 `/v1beta/models` 首位直接返回 **`nano-banana-3`**、**`nano-banana-2.1`**、**`nano-banana-2-lite`**（及 Gemini/OpenAI 兼容别名）。在客户端点「测试连接 / 拉取模型」即可读出并在软件内直接切换；选中 `Nano Banana 2 Lite` 时，非常规长宽比会自动安全回落到其支持的 5 种经典比例。
+- **会员档位自动识别 + 分辨率按权限解锁 + 每日额度进度条**：
+  - 登录 Google 账号进入 Flow 项目后，后台自动通过 CDP 读取你的账号档位（**Free / Plus / Pro / Ultra**）与剩余视频积分（不保存个人姓名或邮箱）；
+  - 按实际权限自动锁定或解锁可用分辨率：**Free / Plus / Pro** 自动锁至最高 **2K**（面板 4K/8K 置灰禁用，客户端请求 4K/8K 时自动平滑降级 2K）；检测到 **Google AI Ultra** 时自动全解锁 **4K / 8K 超分**；
+  - 内置本地每日计费账本与可视化进度条：仅统计成功出图（失败或安全拦截不计次），直观显示今日各分辨率剩余参考额度、各模型使用分布及估算省下的官方 API 费用。
 - **全软件通用的 4 并发监听与 x4 自动合并**：在本地 HTTP 网关层实时监控并发（对修图轮椅、PS 插件、Cherry Studio、ChatBox 及所有接入 `127.0.0.1:8788` 的客户端通用）：
   - 短窗口（1.4s）内同图同提示词连发 2～4 张，自动合并成 **1 次 Flow `x2/x3/x4` 并行出图**，提速 3～4 倍且只传一次参考图；
   - 检测到单次 `n ≥ 5` 或同时涌入 **≥ 5 张并发**，自动压成最多 **4 张**并拦截超出请求。
+- **请求尺寸全链路监听 & 修图深度优化**：
+  - 写死 `max_credits: 0`，**绝不误扣**你的 Google Flow 视频积分；
+  - 优先采用客户端显式指定的 `aspectRatio` / `size`；未指定时自动读取参考图真实宽高像素，智能匹配 **Nano Banana 3 全部 14 种长宽比**，并在控制面板实时展示「客户端请求 → 参考图实测像素 → Flow 实际比例 → 回传像素」全链路追踪；
+  - 通过 `insertText` 直接写入提示词，**100% 保留原始字符（包含正则/滑块使用的半角 `@` 等符号）**，绝不触发 Flow 网页端 `@` 资源搜索弹窗。
 - **双协议全兼容（通用适配各类客户端）**：
   - **Gemini 原生格式**：`POST /v1beta/models/:model:generateContent` & `:streamGenerateContent`（支持多张参考图垫图 / 修图、`aspectRatio`、`imageSize`）
   - **OpenAI 兼容格式**：`POST /v1/images/generations`、`POST /v1/images/edits`、`POST /v1/chat/completions`（含流式 SSE）、`GET /v1/models`、`GET /v1beta/models` 及常见中转站余额探活接口
   - **三种认证方式全放行**：`Authorization: Bearer ...`、`?key=...`、`x-goog-api-key`
-- **专为修图/生图深度优化**：
-  - 写死 `max_credits: 0`，**绝不误扣**你的 Google Flow 视频积分；
-  - 自动读取参考图真实宽高像素，智能匹配 **Nano Banana 3 全部 14 种长宽比**（减少贴回变形）；
-  - 通过 `insertText` 直接写入提示词，**100% 保留原始字符（包含正则/滑块使用的半角 `@` 等符号）**，绝不触发 Flow 网页端 `@` 资源搜索弹窗；
-  - 默认 **2K 高清放大下载（0 积分）**，可在控制面板一键切换 **1K 极速模式**。
 - **开箱即用 & 可视化中文控制面板**：
   - 自动探测本机 **Chrome / Microsoft Edge / Brave**（使用独立隔离配置目录 `~/.flow-mcp/chrome-profile`，不影响日常浏览器，重启电脑不掉登录）；
-  - 控制面板支持一键复制接入参数、在线切换画质/冷却间隔、**一键开关开机自动静默启动**、实时查看运行日志与一键打开出图目录。
+  - 控制面板支持一键复制接入参数、在线切换默认模型/画质/冷却间隔/自定义日限额、**一键开关开机自动静默启动**、实时查看运行日志与一键打开出图目录。
+
+---
+
+## 各会员档位每日参考额度与解锁分辨率
+
+> Google Flow 图像额度采用 **24 小时滚动周期**，生成失败或被安全策略拦截不扣次，且**不消耗**每月视频积分（Flow Credits）。
+
+| 账号档位 | 自动解锁最高画质 | 每日参考额度池（0 积分） |
+| :--- | :--- | :--- |
+| **普通免费账号 (Free)** | 1K 原生 / 2K 放大 | 1K 原生约 **20 张/日** · 2K 放大约 **200 次/日** |
+| **Google AI Plus / Pro** | 2K 原生 / 2K 放大 | 1K 原生约 **150 张/日** · 2K 原生约 **75 张/日** · 2K 放大约 **500 次/日** |
+| **Google AI Ultra** | 最高 **8K 超分全解锁** | 1K 原生约 **600 张/日** · 2K 原生约 **300 张/日** · 4K 约 **200 张/日** · 8K 约 **50 张/日** |
 
 ---
 
@@ -51,7 +67,7 @@ Google Flow (https://flow.google.com/?hl=en · Nano Banana 3 · 0 积分)
 
 > **无需安装 Node.js、Git 或任何开发环境**，仅需 Windows 10/11 以及已安装的 Chrome / Edge / Brave 浏览器。
 
-1. 前往本仓库 **[Releases](https://github.com/arr1chino/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.1.0-win-portable.zip`。
+1. 前往本仓库 **[Releases](https://github.com/arr1chino/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.2.0-win-portable.zip`。
 2. 解压到**非 OneDrive 同步目录**（例如 `D:\FlowBridge`）。
 3. 双击运行 **`FlowBridge.exe`**：
    - 首次运行会自动弹出独立的深色中文控制面板，右下角托盘出现 `FB` 图标。
@@ -64,8 +80,8 @@ Google Flow (https://flow.google.com/?hl=en · Nano Banana 3 · 0 积分)
 | :--- | :--- |
 | **接口地址（Base URL）** | `http://127.0.0.1:8788/` |
 | **接口密钥（API Key）** | 任意填写，例如 `sk-flow-local` |
-| **修图轮椅 V7 推荐设置** | 生图接口格式：`Gemini 生图格式` · 密钥验证方式：`标准 Bearer (中转站通用)` · 模型任选 NB3 / Gemini 图像模型 |
-| **其他通用客户端** | 支持 Gemini `/v1beta` 与 OpenAI `/v1` 双协议，任意常见模型名均自动路由至最新 Nano Banana 3 |
+| **修图轮椅 V7 推荐设置** | 生图接口格式：`Gemini 生图格式` · 密钥验证方式：`标准 Bearer (中转站通用)` · 拉取模型后可选 `nano-banana-3` / `nano-banana-2.1` / `nano-banana-2-lite` |
+| **其他通用客户端** | 支持 Gemini `/v1beta` 与 OpenAI `/v1` 双协议，测试连接即可拉取 3 款原生 Flow 模型并实时切换 |
 
 ---
 
