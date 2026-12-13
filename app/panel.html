@@ -359,6 +359,15 @@
       font-family: inherit;
     }
     input:focus, select:focus { border-color: var(--accent); outline: none; }
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
     select option:disabled { color: var(--text-muted); }
 
     /* ========== 板块一：配置 ========== */
@@ -534,12 +543,37 @@
       color: #ffffff;
     }
 
-    /* 双渠道额度并排卡 */
+    /* 共享会员识别栏（位于双额度框上方） */
+    .account-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 8px 14px;
+      margin-bottom: 10px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--card-shadow);
+    }
+    .account-strip-left {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    /* 双渠道额度并排卡（严格 1:1 等宽对称；单引擎时自动切单列） */
     .dual-quota-grid {
       display: grid;
-      grid-template-columns: 1.15fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 11px;
       margin-bottom: 11px;
+    }
+    .dual-quota-grid.single-col {
+      grid-template-columns: 1fr;
     }
     .dual-quota-grid .section-card { margin-bottom: 0; }
 
@@ -678,32 +712,68 @@
     }
     .dirty-pill.show { display: inline-block; }
 
-    /* ========== 板块四：使用须知 ========== */
-    .guide-list { margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 12.2px; line-height: 1.72; }
-    .guide-list li { margin-bottom: 5px; }
+    /* ========== 板块四：使用须知（额度高光，细枝末节调暗） ========== */
+    .guide-highlight-card {
+      border-color: var(--accent-border);
+      box-shadow: 0 0 0 1px var(--accent-soft), var(--card-shadow);
+    }
+    .guide-highlight-card .section-head {
+      background: linear-gradient(90deg, var(--accent-soft), transparent 72%);
+    }
+    .guide-highlight-card .section-title {
+      color: var(--text);
+    }
+    .hl-quota {
+      color: var(--accent-text);
+      font-weight: 700;
+    }
+    .guide-muted-card {
+      opacity: 0.78;
+      border-color: var(--border);
+    }
+    .guide-muted-card .section-title {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+    .guide-muted-card .guide-list,
+    .guide-muted-card .guide-text {
+      color: var(--text-muted);
+      font-size: 11.8px;
+      line-height: 1.65;
+    }
+    .guide-muted-card .guide-list b,
+    .guide-muted-card .guide-text b {
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+    .guide-list { margin: 0; padding-left: 17px; color: var(--text-secondary); font-size: 12px; line-height: 1.68; }
+    .guide-list li { margin-bottom: 4px; }
     .guide-list li:last-child { margin-bottom: 0; }
     .guide-list b, .guide-text b { color: var(--text); }
-    .guide-text { margin: 0; color: var(--text-secondary); font-size: 12.2px; line-height: 1.72; }
+    .guide-text { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.68; }
     .guide-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 12px;
+      font-size: 11.8px;
       margin-top: 8px;
     }
     .guide-table th, .guide-table td {
       text-align: left;
       padding: 8px 10px;
       border-bottom: 1px solid var(--border);
-      vertical-align: top;
+      vertical-align: middle;
     }
     .guide-table th {
-      font-size: 11.5px;
+      font-size: 11.2px;
       color: var(--text-muted);
       font-weight: 600;
       background: var(--surface-subtle);
+      white-space: nowrap;
     }
-    .guide-table td { color: var(--text-secondary); }
-    .guide-table td:first-child { color: var(--text); font-weight: 600; white-space: nowrap; }
+    .guide-table td { color: var(--text); }
+    .guide-table td:first-child { font-weight: 700; white-space: nowrap; }
+    .guide-table td:last-child { color: var(--text-secondary); white-space: nowrap; }
     .repo-row {
       display: flex;
       align-items: center;
@@ -890,7 +960,7 @@
                   <strong id="setupFlowText">等待检测 Flow 状态...</strong>
                   <span class="section-desc" id="setupFlowSub">点击下方按钮打开独立干净浏览器完成 Google 登录</span>
                 </div>
-                <span class="section-desc" id="setupGeminiHint">Gemini 网页版共享此浏览器登录态</span>
+                <span class="section-desc" id="setupGeminiHint">登录一次 Google 即可同时用于 Flow 与 Gemini 网页版</span>
               </div>
 
               <!-- 实时检测到未点掉的 Flow 协议弹窗时亮起 -->
@@ -955,9 +1025,9 @@
 
               <div class="model-pills">
                 <span class="section-desc">可拉取模型（点击复制）：</span>
-                <span class="model-pill" onclick="copyRaw('nano-banana-3')">nano-banana-3 <small>旗舰·14比例</small></span>
-                <span class="model-pill" onclick="copyRaw('nano-banana-2.1')">nano-banana-2.1 <small>均衡·14比例</small></span>
-                <span class="model-pill" onclick="copyRaw('nano-banana-2-lite')">nano-banana-2-lite <small>极速·5比例</small></span>
+                <span class="model-pill" onclick="copyRaw('nano-banana-3')">nano-banana-3</span>
+                <span class="model-pill" onclick="copyRaw('nano-banana-2.1')">nano-banana-2.1</span>
+                <span class="model-pill" onclick="copyRaw('nano-banana-2-lite')">nano-banana-2-lite</span>
               </div>
 
               <div class="form-grid-3" style="margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--border);">
@@ -1044,57 +1114,69 @@
             <button class="sm" onclick="switchTab('settings')">去调整目录</button>
           </div>
 
-          <!-- 双渠道额度进度条（已去掉 Flow 视频积分与今日已省费用） -->
-          <div class="dual-quota-grid">
-            <!-- 左：Google Flow 今日出图统计 -->
-            <div class="section-card">
+          <!-- 共享账户与会员识别栏（置于双额度框上方，使两个额度框地位完全等价） -->
+          <div class="account-strip">
+            <div class="account-strip-left">
+              <span class="engine-label">当前账号</span>
+              <span class="tier-badge tier-unknown" id="runTierBadge">待检测</span>
+              <span class="section-desc" id="runUnlockText">画质权限自动匹配</span>
+              <span class="tier-badge tier-free" id="geminiWmBadge" style="display: none;">无可见水印</span>
+            </div>
+            <button class="sm" id="btnDetectAccountRun">识别会员</button>
+          </div>
+
+          <!-- 双渠道等价额度框（切单引擎时仅显示对应平台） -->
+          <div class="dual-quota-grid" id="dualQuotaGrid">
+            <!-- 左：Google Flow 额度 -->
+            <div class="section-card" id="flowQuotaCard">
               <div class="section-head">
                 <div class="section-head-left">
-                  <h2 class="section-title">Google Flow 今日统计</h2>
-                  <span class="tier-badge tier-unknown" id="runTierBadge">待检测</span>
+                  <h2 class="section-title">Google Flow 额度</h2>
                 </div>
                 <div class="btn-row">
-                  <button class="sm" id="btnDetectAccountRun">识别</button>
+                  <button class="sm" id="btnRefreshFlowQuota">刷新</button>
                   <button class="sm" id="btnResetUsage">清零</button>
                 </div>
               </div>
               <div class="section-body">
                 <div class="quota-bars" id="quotaBars">
                   <div>
-                    <div class="q-head"><span class="q-label">等待读取档位...</span><span class="q-num">0 / --</span></div>
+                    <div class="q-head"><span class="q-label">等待读取档位...</span><span class="q-num">余 --%</span></div>
                     <div class="q-track"><div class="q-fill" style="width: 0%;"></div></div>
                   </div>
                 </div>
                 <div class="quota-meta-line">
-                  <span id="flowTodayDist">今日经本软件出图：0 张</span>
-                  <span title="Flow 官方网页未公开剩余张数，仅统计本软件成功调用的张数">仅计本软件出图 · 失败不计</span>
+                  <span id="flowTodayDist">今日已出：0 张</span>
+                  <span id="flowSourceHint">本地计数 · 失败不计</span>
                 </div>
               </div>
             </div>
 
-            <!-- 右：Gemini 网页版官方实时用量 -->
-            <div class="section-card">
+            <!-- 右：Gemini 网页版额度 -->
+            <div class="section-card" id="geminiQuotaCard">
               <div class="section-head">
                 <div class="section-head-left">
-                  <h2 class="section-title">Gemini 网页版实时用量</h2>
-                  <span class="tier-badge tier-free" id="geminiWmBadge">官方同步</span>
+                  <h2 class="section-title">Gemini 网页版额度</h2>
                 </div>
-                <button class="sm" id="btnRefreshGeminiUsage">刷新用量</button>
+                <div class="btn-row">
+                  <button class="sm" id="btnRefreshGeminiUsage">刷新</button>
+                  <button class="sm" id="btnResetGeminiUsage">清零</button>
+                </div>
               </div>
               <div class="section-body">
                 <div class="quota-bars" id="geminiQuotaBars">
                   <div>
-                    <div class="q-head"><span class="q-label">5 小时滚动窗口</span><span class="q-num" id="gCurText">待读取</span></div>
+                    <div class="q-head"><span class="q-label">5 小时滚动池</span><span class="q-num" id="gCurText">待刷新</span></div>
                     <div class="q-track"><div class="q-fill" id="gCurFill" style="width: 0%;"></div></div>
                   </div>
                   <div>
-                    <div class="q-head"><span class="q-label">本周总上限</span><span class="q-num" id="gWkText">待读取</span></div>
+                    <div class="q-head"><span class="q-label">本周总容量池</span><span class="q-num" id="gWkText">待刷新</span></div>
                     <div class="q-track"><div class="q-fill" id="gWkFill" style="width: 0%;"></div></div>
                   </div>
                 </div>
                 <div class="quota-meta-line">
-                  <span id="gResetSummary">直读 gemini.google.com/usage 全端实时百分比</span>
-                  <span id="gTierHint"></span>
+                  <span id="geminiTodayDist">今日已出：0 张</span>
+                  <span id="gSyncHint">等待同步</span>
                 </div>
               </div>
             </div>
@@ -1253,9 +1335,9 @@
                 <div class="field">
                   <label>Flow 默认图像模型（客户端未指定具体模型时使用）</label>
                   <select id="cfgModel">
-                    <option value="Nano Banana 3">Nano Banana 3（最新旗舰 · 14 种比例 · 推荐）</option>
-                    <option value="Nano Banana 2.1">Nano Banana 2.1（经典均衡 · 14 种比例）</option>
-                    <option value="Nano Banana 2 Lite">Nano Banana 2 Lite（轻量极速 · 5 种经典比例）</option>
+                    <option value="Nano Banana 3">Nano Banana 3（推荐）</option>
+                    <option value="Nano Banana 2.1">Nano Banana 2.1（轻量高额度）</option>
+                    <option value="Nano Banana 2 Lite">Nano Banana 2 Lite（极速高额度）</option>
                   </select>
                 </div>
                 <div class="field">
@@ -1325,134 +1407,102 @@
           </div>
         </section>
 
-        <!-- ==================== 板块四：使用须知 ==================== -->
+        <!-- ==================== 板块四：使用须知（核心额度高光，细枝末节降噪） ==================== -->
         <section class="tab-panel" id="tab-guide" role="tabpanel">
-          <!-- 1. 软件安全与零反代说明 -->
-          <div class="section-card">
-            <div class="section-head">
-              <h2 class="section-title">一、软件原理与账号安全（非反代 · 绝不盗号）</h2>
-            </div>
-            <div class="section-body">
-              <ul class="guide-list">
-                <li><b>完全不是中转站反代或 Cookie 抓包池</b>：FlowBridge 采用的是<b>纯本机回环监听（127.0.0.1）+ 本机真实浏览器自动化（CDP）</b>。所有请求仅在你自己电脑内部流转，直接驱动你电脑上打开的真实 Chrome / Edge 在官方网页按正常节奏点击上传与生成，全程使用你自己的电脑、浏览器与网络 IP，不触碰中转站反代封号红线。</li>
-                <li><b>100% 本地闭环，绝不盗用账号</b>：本软件无任何自建后端或第三方服务器，不读取你的账号密码、不导出或上传 Cookie；自动识别会员档位与用量也只保存档位标签与百分比数字，<b>绝不落盘姓名和邮箱</b>。登录态由浏览器加密保存在你本地独立目录 <code>~/.flow-mcp/chrome-profile</code> 中，代码全量开源随时可审。</li>
-              </ul>
-            </div>
-          </div>
-
-          <!-- 2. 生图渠道选择与各自额度池 -->
-          <div class="section-card">
+          <!-- 核心高光：双渠道额度池与模型档位 -->
+          <div class="section-card guide-highlight-card">
             <div class="section-head">
               <div class="section-head-left">
-                <h2 class="section-title">二、双生图渠道对比与额度池（推荐 Flow 主力 + Gemini 兜底）</h2>
+                <h2 class="section-title">双渠道额度池与推荐策略</h2>
               </div>
-              <span class="tier-badge tier-pro">两套额度池完全独立</span>
+              <span class="tier-badge tier-pro">两套独立额度 · 均不扣视频积分</span>
             </div>
             <div class="section-body">
-              <p class="guide-text">
-                同一个 Google 账号在 <b>Google Flow</b> 与 <b>Gemini 网页版</b> 上拥有两套互不扣减的独立生图额度（哪怕免费账号两头也各有免费额度）。<b>推荐在「运行」页选择「Flow 优先 · Gemini 兜底」</b>：平时主力用 Google Flow（稳、支持 14 种比例与 x4 并发、默认无水印），一旦 Flow 当日撞限自动无缝切到 Gemini 网页版继续出图。
+              <p class="guide-text" style="color: var(--text);">
+                同一 Google 账号在 <span class="hl-quota">Google Flow</span> 与 <span class="hl-quota">Gemini 网页版</span> 拥有两套互不扣减的免费生图池。推荐选 <span class="hl-quota">Flow 优先 · Gemini 兜底</span>：平时主力走 Flow，撞限自动切 Gemini 续命。
               </p>
               <table class="guide-table">
                 <thead>
                   <tr>
-                    <th>渠道与账号档位</th>
-                    <th>参考额度池（生图均不扣视频积分）</th>
-                    <th>最高画质 / 比例 / 水印</th>
+                    <th>渠道 · 档位</th>
+                    <th>Nano Banana 3 额度</th>
+                    <th>NB 2.1 / 2 Lite 额度</th>
+                    <th>最高画质 · 并发 · 水印</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td>Flow · 免费号 (Free)</td>
-                    <td>24h 滚动：1K 原生约 <b>20 张/日</b> · 2K 放大约 <b>200 次/日</b></td>
-                    <td>1K 原生 / 2K 放大 · 14 比例 · 默认无可见水印</td>
+                    <td>Flow · Free</td>
+                    <td><span class="hl-quota">20 张/日</span> (1K) · <span class="hl-quota">200 次/日</span> (2K放大)</td>
+                    <td>动态高额度 · 约 <span class="hl-quota">100+ 张/日</span></td>
+                    <td>2K 放大 · 4 并发 · 无水印</td>
                   </tr>
                   <tr>
-                    <td>Flow · AI Plus / Pro</td>
-                    <td>24h 滚动：1K 原生约 <b>150 张/日</b> · 2K 原生约 <b>75 张/日</b> · 2K 放大 500 次</td>
-                    <td>原生 2K · 14 比例 · 默认无可见水印</td>
+                    <td>Flow · Plus / Pro</td>
+                    <td><span class="hl-quota">150 张/日</span> (1K) · <span class="hl-quota">75 张/日</span> (2K)</td>
+                    <td>动态高额度 · 约 <span class="hl-quota">300+ 张/日</span></td>
+                    <td>2K 原生 · 4 并发 · 无水印</td>
                   </tr>
                   <tr>
-                    <td>Flow · AI Ultra</td>
-                    <td>24h 滚动：1K <b>600</b> · 2K <b>300</b> · 4K <b>200</b> · 8K <b>50 张/日</b></td>
-                    <td>最高 <b>8K 超分全解锁</b> · 14 比例 · 无可见水印</td>
+                    <td>Flow · Ultra</td>
+                    <td><span class="hl-quota">600 张/日</span> (1K) · <span class="hl-quota">300 张/日</span> (2K)</td>
+                    <td>动态高额度 · 约 <span class="hl-quota">1000+ 张/日</span></td>
+                    <td>8K 超分 · 4 并发 · 无水印</td>
                   </tr>
                   <tr>
-                    <td>Gemini 网页版 (全档位)</td>
-                    <td><b>5 小时滚动窗口 + 周上限</b>动态算力池（Pro 约为免费号 4 倍，Ultra 为 Pro 5 倍；面板直读官网实时 %）</td>
-                    <td>自适应 <b>1K～2K</b>（无 4K/8K）· 5 比例 · Pro 可在官网关可见星标水印</td>
+                    <td>Gemini · 网页版</td>
+                    <td><span class="hl-quota">5 小时滚动池 + 周上限</span>（官网实时同步）</td>
+                    <td>全端共享同一滚动算力池</td>
+                    <td>2K 自适应 · 1 并发 · Pro 可关水印</td>
                   </tr>
                 </tbody>
               </table>
-              <p class="guide-text" style="margin-top: 8px;">
-                <b>关于额度统计说明：</b>Google Flow 官网不公开每日剩余张数接口，因此 Flow 进度条仅统计经由本软件成功生成的张数（如果你在浏览器里另外生过图不会被自动计入）；Gemini 网页版进度条则直接读取官网 <code>/usage</code> 页面，你在手机、网页和本软件消耗的额度都会全端实时同步。
+              <p class="guide-text" style="margin-top: 8px; color: var(--text-muted); font-size: 11.4px;">
+                说明：Ultra 另享 4K 200 张/日、8K 50 张/日；轻量模型（NB 2.1 / 2 Lite）消耗算力更低，官网按负载动态放宽上限。Flow 仅统计本软件出图；Gemini 网页版同步官网全端真实已用。
               </p>
             </div>
           </div>
 
-          <!-- 3. 绝不消耗 Flow 视频积分 -->
-          <div class="section-card">
+          <!-- 以下细枝末节统一降噪调暗 -->
+          <div class="section-card guide-muted-card">
             <div class="section-head">
-              <h2 class="section-title">三、绝不消耗 Google Flow 视频积分（Credits）</h2>
-            </div>
-            <div class="section-body">
-              <p class="guide-text">
-                网关与底层内核在代码层面写死 <b><code>max_credits: 0</code></b>，每次提交前都会校验页面报价必须为 <code>0 credits</code>，<b>绝不会调用或误扣你每月的 Google Flow 视频积分</b>。你可以把宝贵的视频积分留着做视频，生图与放大完全走 0 积分额度池。
-              </p>
-            </div>
-          </div>
-
-          <!-- 4. 平台自身并发与限制（平台自身缺陷） -->
-          <div class="section-card">
-            <div class="section-head">
-              <h2 class="section-title">四、平台自身并发限制与已知缺陷（非本软件问题）</h2>
+              <h2 class="section-title">安全原理 · 0 积分保护 · 登录态</h2>
             </div>
             <div class="section-body">
               <ul class="guide-list">
-                <li><b>Google Flow 平台自身限制</b>：
-                  (1) 单次最多支持 <b>4 并发（x4）</b>——网关已在本地 HTTP 层做全软件通用调度（1.4 秒内同图连发 2～4 张自动合并成 Flow x2/x3/x4 提速；同时涌入 ≥ 5 张并发自动压回 4 张并拦截多余请求）；
-                  (2) <b>4K / 8K 放大为 Ultra 专属</b>，Pro/Plus/Free 自动锁定最高 2K；
-                  (3) <code>Nano Banana 2 Lite</code> 仅支持 5 种经典比例（非常规比例网关会自动对齐）；
-                  (4) 首次上传参考图会弹出 <code>Rights to use this image</code> 版权协议（本软件已内置自动检测并点击 <code>I agree</code>，若改版未点掉会自动置顶提醒你手点）；
-                  (5) 触发 Google 安全策略拒画不计次；单张耗时几十秒属官网正常渲染节奏。
-                </li>
-                <li><b>Gemini 网页版平台自身限制</b>：
-                  (1) 网页端<b>仅支持 x1 单张串行</b>，不支持 Flow 那种一次 x4 并行出图；
-                  (2) 仅支持 <b>5 种比例</b>（<code>1:1 / 4:3 / 3:4 / 16:9 / 9:16</code>），且没有手动 4K / 8K 开关（仅自适应 1K～2K）；
-                  (3) 免费号默认会在右下角带可见四角星水印，Pro 账号可在 Gemini 网页端 <code>Settings → Media watermark</code> 切为 <code>Off</code> 彻底关闭可见水印；
-                  (4) 底层偏对话形态，极少数含糊提示词可能偶发只回纯文字而不出图；5 小时窗口用满后需等待官网倒计时恢复。
-                </li>
+                <li><b>非反代、绝不盗号</b>：纯本机 127.0.0.1 回环驱动你自己的浏览器，无第三方服务器，不读密码、不上传 Cookie、不落盘姓名与邮箱。</li>
+                <li><b>绝不扣视频积分</b>：底层锁死 <code>max_credits: 0</code>，提交前强制校验 0 积分，不碰每月视频积分。</li>
+                <li><b>一次登录两头通用</b>：在配置页登录一次 Google 账号后，Flow 与 Gemini 网页版自动共享登录态，无需重复登录。</li>
               </ul>
             </div>
           </div>
 
-          <!-- 5. 其他实用须知 -->
-          <div class="section-card">
+          <div class="section-card guide-muted-card">
             <div class="section-head">
-              <h2 class="section-title">五、出图尺寸、硬盘保护与进程清理须知</h2>
+              <h2 class="section-title">平台自身限制与本地保护</h2>
             </div>
             <div class="section-body">
               <ul class="guide-list">
-                <li><b>修图软件的尺寸算法</b>：网关优先遵循客户端传来的比例，未指定则读取参考图真实像素匹配最近比例。像「修图轮椅」遇到非常规 PS 选区时会由插件自身先扩成 <code>1:1</code> 发图、生成后再裁切贴回选区，属于插件正常机制。</li>
-                <li><b>防硬盘写满自动清理</b>：所有生成图默认保存在你指定的出图文件夹内，上限默认 <b>10 GB</b>（可在「设置」页自由调大或调小，但不得低于 <b>1 GB</b>），超出后自动按时间清理最旧出图；当硬盘剩余空间不足 1 GB 时面板会自动预警。</li>
-                <li><b>彻底退出零残留</b>：本程序内置 Windows Job Object 进程组托管，彻底退出后会立刻关闭全部后台服务与端口，不留常驻垃圾进程。</li>
+                <li><b>并发上限（平台自身限制）</b>：Flow 单次最多 4 并发（同图自动合并，超出自动压回 4）；Gemini 网页版仅支持 1 并发（软件已自动压为 1）。</li>
+                <li><b>弹窗与水印</b>：首次传图版权确认已内置自动点同意；Gemini 免费号带星标水印，Pro 可在官网设置关闭。</li>
+                <li><b>硬盘与进程保护</b>：出图目录默认上限 10 GB（最低 1 GB），超限自动清理最旧图片；彻底退出会关闭全部后台端口无残留。</li>
               </ul>
             </div>
           </div>
 
-          <!-- 6. 开源仓库 -->
-          <div class="section-card" style="margin-bottom: 0;">
+          <div class="section-card guide-muted-card" style="margin-bottom: 0;">
             <div class="section-head">
-              <h2 class="section-title">六、开源仓库与版本更新</h2>
+              <h2 class="section-title">开源仓库</h2>
             </div>
             <div class="section-body">
               <div class="repo-row">
                 <div>
-                  <div class="section-desc">GitHub 开源项目地址（ISC License · 底层基于 GTAI-1/flow-mcp）</div>
+                  <div class="section-desc">ISC License · 底层基于 GTAI-1/flow-mcp</div>
                   <div class="repo-link">https://github.com/17-xvii/FlowBridge</div>
                 </div>
                 <div class="btn-row">
-                  <button class="primary sm" onclick="openRepoUrl('https://github.com/17-xvii/FlowBridge')">打开 GitHub 仓库</button>
-                  <button class="sm" onclick="openRepoUrl('https://github.com/17-xvii/FlowBridge/releases')">查看 Releases 更新</button>
+                  <button class="primary sm" onclick="openRepoUrl('https://github.com/17-xvii/FlowBridge')">打开仓库</button>
+                  <button class="sm" onclick="openRepoUrl('https://github.com/17-xvii/FlowBridge/releases')">查看更新</button>
                   <button class="sm" onclick="copyRaw('https://github.com/17-xvii/FlowBridge')">复制链接</button>
                 </div>
               </div>
@@ -1714,6 +1764,26 @@
         el.textContent = spec.badge + " · " + spec.label;
       }
       document.getElementById("setupUnlockText").textContent = "已解锁：" + (spec.maxResolutionLabel || "2K");
+      document.getElementById("runUnlockText").textContent = "已解锁：" + (spec.maxResolutionLabel || "2K");
+
+      // 根据当前选择的引擎模式，联动显隐对应额度框
+      const engineMode = s.config?.engineMode || "flow_prefer";
+      const gridEl = document.getElementById("dualQuotaGrid");
+      const flowCard = document.getElementById("flowQuotaCard");
+      const geminiCard = document.getElementById("geminiQuotaCard");
+      if (engineMode === "flow_only") {
+        flowCard.style.display = "";
+        geminiCard.style.display = "none";
+        gridEl.classList.add("single-col");
+      } else if (engineMode === "gemini_web_only") {
+        flowCard.style.display = "none";
+        geminiCard.style.display = "";
+        gridEl.classList.add("single-col");
+      } else {
+        flowCard.style.display = "";
+        geminiCard.style.display = "";
+        gridEl.classList.remove("single-col");
+      }
 
       // 设置页画质权限自动锁/解锁
       const opt2k = document.getElementById("opt2k");
@@ -1741,64 +1811,66 @@
         ? "Flow 默认下载画质（Ultra 已全解锁 1K / 2K / 4K / 8K）"
         : "Flow 默认下载画质（" + spec.badge + " 自动锁至 2K，4K/8K 需 Ultra）";
 
-      // Flow 额度进度条
+      // Flow 额度进度条（与 Gemini 卡片采用统一「余 X%」等价格式）
       const barsEl = document.getElementById("quotaBars");
       barsEl.innerHTML = "";
       for (const bar of usage.bars || []) {
         const limit = Math.max(1, Number(bar.limit || 1));
         const used = Math.max(0, Number(bar.used || 0));
-        const pct = Math.min(100, Math.round((used / limit) * 100));
+        const usedPct = Math.min(100, Math.round((used / limit) * 100));
+        const remainPct = Math.max(0, 100 - usedPct);
         const remain = Math.max(0, limit - used);
-        const fillClass = pct >= 95 ? "q-fill full" : pct >= 75 ? "q-fill warn" : "q-fill";
+        const fillClass = usedPct >= 95 ? "q-fill full" : usedPct >= 75 ? "q-fill warn" : "q-fill";
+        const approxPrefix = bar.dynamic ? "约 " : "";
         const row = document.createElement("div");
         row.innerHTML =
           '<div class="q-head"><span class="q-label">' + escapeHtml(bar.label) + '</span>' +
-          '<span class="q-num">' + used + " / " + limit + " 张（余 " + remain + "）</span></div>" +
-          '<div class="q-track"><div class="' + fillClass + '" style="width:' + pct + '%"></div></div>';
+          '<span class="q-num">余 ' + remainPct + "% · " + approxPrefix + remain + " / " + limit + " 张</span></div>" +
+          '<div class="q-track"><div class="' + fillClass + '" style="width:' + usedPct + '%"></div></div>';
         barsEl.appendChild(row);
       }
-      const modelEntries = Object.entries(usage.byModel || {});
-      const dist = modelEntries.length
-        ? "（" + modelEntries.map(([k, v]) => k.replace("Nano Banana ", "NB") + "×" + v).join(" · ") + "）"
-        : "";
-      document.getElementById("flowTodayDist").textContent = "今日经本软件出图：" + (usage.totalImages || 0) + " 张" + dist;
+      document.getElementById("flowTodayDist").textContent = "今日已出：" + (usage.totalImages || 0) + " 张";
+      document.getElementById("flowSourceHint").textContent = usage.isLightModel ? "本地计数 · 轻量高额度" : "本地计数 · 失败不计";
 
-      // Gemini 网页版官方实时用量百分比
+      // Gemini 网页版额度进度条（与 Flow 卡片完全等价、100% 全汉化、无英文 Reset）
       const curPct = typeof gu.currentPercent === "number" ? gu.currentPercent : null;
       const wkPct = typeof gu.weeklyPercent === "number" ? gu.weeklyPercent : null;
       const gCurFill = document.getElementById("gCurFill");
       const gWkFill = document.getElementById("gWkFill");
       if (curPct !== null) {
-        document.getElementById("gCurText").textContent = curPct + "% 已用" + (gu.currentResetText ? " · " + gu.currentResetText : "");
+        const curRemain = Math.max(0, 100 - curPct);
+        document.getElementById("gCurText").textContent = "余 " + curRemain + "% · 已用 " + curPct + "%";
         gCurFill.style.width = Math.min(100, curPct) + "%";
         gCurFill.className = curPct >= 95 ? "q-fill full" : curPct >= 75 ? "q-fill warn" : "q-fill";
       } else {
-        document.getElementById("gCurText").textContent = gu.error ? "待连接" : "点右上角刷新";
+        document.getElementById("gCurText").textContent = gu.error ? "待连接" : "待刷新";
         gCurFill.style.width = "0%";
       }
       if (wkPct !== null) {
-        document.getElementById("gWkText").textContent = wkPct + "% 已用" + (gu.weeklyResetText ? " · " + gu.weeklyResetText : "");
+        const wkRemain = Math.max(0, 100 - wkPct);
+        document.getElementById("gWkText").textContent = "余 " + wkRemain + "% · 已用 " + wkPct + "%";
         gWkFill.style.width = Math.min(100, wkPct) + "%";
         gWkFill.className = wkPct >= 95 ? "q-fill full" : wkPct >= 75 ? "q-fill warn" : "q-fill";
       } else {
-        document.getElementById("gWkText").textContent = "--";
+        document.getElementById("gWkText").textContent = "待刷新";
         gWkFill.style.width = "0%";
       }
       const wmBadge = document.getElementById("geminiWmBadge");
       if (gu.watermarkOff === true) {
+        wmBadge.style.display = "inline-flex";
         wmBadge.className = "tier-badge tier-plus";
-        wmBadge.textContent = "无可见水印";
+        wmBadge.textContent = "Gemini 无可见水印";
       } else if (gu.watermarkOff === false) {
+        wmBadge.style.display = "inline-flex";
         wmBadge.className = "tier-badge tier-unknown";
-        wmBadge.textContent = "可见水印已开";
+        wmBadge.textContent = "Gemini 可见水印已开";
       } else {
-        wmBadge.className = "tier-badge tier-free";
-        wmBadge.textContent = "官方全端同步";
+        wmBadge.style.display = "none";
       }
-      document.getElementById("gTierHint").textContent = gu.tier ? "档位：" + gu.tier : "";
-      document.getElementById("gResetSummary").textContent = gu.checkedAt
-        ? "同步于 " + new Date(gu.checkedAt).toLocaleTimeString() + "（全端真实已用）"
-        : "直读 gemini.google.com/usage 全端实时百分比";
+      document.getElementById("geminiTodayDist").textContent = "今日已出：" + (usage.geminiImages || 0) + " 张";
+      document.getElementById("gSyncHint").textContent = gu.checkedAt
+        ? "同步于 " + new Date(gu.checkedAt).toLocaleTimeString()
+        : "官网实时同步";
 
       // 磁盘存储空间展示与低空间警告
       if (st) {
@@ -1836,7 +1908,7 @@
         '<div class="trace-row">' +
         '<div class="trace-cell"><small>实际通道与模型</small><span>' + escapeHtml((trace.engine || "Flow") + " · " + trace.flowModel) + "</span></div>" +
         '<div class="trace-cell"><small>请求尺寸 / 参考图实测</small><span>' + escapeHtml(trace.requestedAspectRaw + " / " + trace.refDimensions) + "</span></div>" +
-        '<div class="trace-cell"><small>提交比例 & 画质</small><span>' + escapeHtml(trace.mappedAspect + " · " + qualityLabel(trace.qualityApplied)) + "</span></div>" +
+        '<div class="trace-cell"><small>输出规格 & 画质</small><span>' + escapeHtml(trace.mappedAspect + " · " + qualityLabel(trace.qualityApplied)) + "</span></div>" +
         '<div class="trace-cell"><small>最终回传图像像素</small><span>' + escapeHtml(trace.outputDimensions) + "</span></div>" +
         "</div>" +
         (notes.length ? '<div class="notice-bar warn" style="margin-top:9px;"><span>自动适配提示：' + escapeHtml(notes.join("；")) + "</span></div>" : "");
@@ -1877,13 +1949,13 @@
       document.querySelectorAll("#engineSeg button").forEach((b) => {
         b.classList.toggle("active", b.dataset.engine === engineMode);
       });
-      document.getElementById("concCapHint").textContent = engineMode === "gemini_web_only" ? "网页版串行" : "上限 4";
+      document.getElementById("concCapHint").textContent = engineMode === "gemini_web_only" ? "上限 1" : "上限 4";
       document.getElementById("concMeter").textContent =
         engineMode === "gemini_web_only" ? conc.activeImages + " / 1" : conc.activeImages + " / " + conc.maxConcurrency;
       document.getElementById("concDot").className = conc.activeImages > 0 ? "dot warn" : "dot ok";
       document.getElementById("concStats").textContent =
         engineMode === "gemini_web_only"
-          ? "Gemini 网页版为 x1 单张串行"
+          ? "自动压为 1 并发 · 已压限 " + conc.clampedCount + " 张"
           : "已合并 " + conc.mergedBatches + " 批 · 已压限 " + conc.clampedCount + " 张";
 
       const runBadge = document.getElementById("runTabBadge");
@@ -2264,18 +2336,50 @@
       showToast("状态已刷新");
     });
 
-    // 带确认弹窗：清零今日计数
+    document.getElementById("btnRefreshFlowQuota").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "刷新中...";
+      try {
+        await refreshState(true);
+        showToast("已刷新 Google Flow 状态与额度统计");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    });
+
+    // 带确认弹窗：清零 Flow 今日计数
     document.getElementById("btnResetUsage").addEventListener("click", async () => {
       const ok = await showDialog({
-        title: "确认清零今日计数？",
-        message: "此操作仅将 FlowBridge 本地记录的今日出图张数归零，不会重置 Google 官方账号实际已用额度。确定要清零吗？",
+        title: "确认清零 Flow 今日计数？",
+        message: "此操作仅将本地记录的 Google Flow 今日出图张数归零，不会重置 Google 官方实际已用额度。确定要清零吗？",
         okText: "确认清零",
         danger: true,
       });
       if (!ok) return;
       try {
         await api("/api/panel/reset-usage", "POST", {});
-        showToast("今日计数已清零");
+        showToast("Flow 今日计数已清零");
+        refreshState(false);
+      } catch (e) {
+        showToast("清零失败: " + e.message);
+      }
+    });
+
+    // 带确认弹窗：清零 Gemini 网页版今日计数
+    document.getElementById("btnResetGeminiUsage").addEventListener("click", async () => {
+      const ok = await showDialog({
+        title: "确认清零 Gemini 今日计数？",
+        message: "此操作仅将本地记录的 Gemini 网页版今日出图张数归零，不会重置 Google 官方 5 小时与每周实际用量。确定要清零吗？",
+        okText: "确认清零",
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        await api("/api/panel/reset-gemini-usage", "POST", {});
+        showToast("Gemini 今日计数已清零");
         refreshState(false);
       } catch (e) {
         showToast("清零失败: " + e.message);

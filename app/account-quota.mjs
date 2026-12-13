@@ -279,6 +279,7 @@ function emptyDayLedger(dateStr) {
   return {
     date: dateStr,
     totalImages: 0,
+    geminiImages: 0,
     byTier: { "1k": 0, "2k": 0, "4k": 0, "8k": 0 },
     byModel: {},
     savedUsd: 0,
@@ -335,43 +336,77 @@ export function recordGeneratedImages({ modelName, quality, images = [] }) {
   return getTodayUsageSummary();
 }
 
-export function resetTodayUsage() {
+export function recordGeminiGeneratedImages(count = 1) {
+  const n = Math.max(0, Number(count || 0));
+  if (!n) return getTodayUsageSummary();
   const ledger = loadFullLedger();
   const day = todayKey();
-  ledger.days[day] = emptyDayLedger(day);
+  const entry = ledger.days[day] || emptyDayLedger(day);
+  entry.geminiImages = (entry.geminiImages || 0) + n;
+  entry.updatedAt = new Date().toISOString();
+  ledger.days[day] = entry;
   saveFullLedger(ledger);
   return getTodayUsageSummary();
 }
 
-export function getTodayUsageSummary(accountState = loadAccountState(), customDailyLimit = 0) {
+export function resetTodayUsage() {
+  const ledger = loadFullLedger();
+  const day = todayKey();
+  const prevGemini = ledger.days[day]?.geminiImages || 0;
+  const fresh = emptyDayLedger(day);
+  fresh.geminiImages = prevGemini;
+  ledger.days[day] = fresh;
+  saveFullLedger(ledger);
+  return getTodayUsageSummary();
+}
+
+export function resetGeminiTodayUsage() {
+  const ledger = loadFullLedger();
+  const day = todayKey();
+  const entry = ledger.days[day] || emptyDayLedger(day);
+  entry.geminiImages = 0;
+  entry.updatedAt = new Date().toISOString();
+  ledger.days[day] = entry;
+  saveFullLedger(ledger);
+  return getTodayUsageSummary();
+}
+
+export function getTodayUsageSummary(accountState = loadAccountState(), customDailyLimit = 0, defaultModel = "Nano Banana 3") {
   const ledger = loadFullLedger();
   const day = todayKey();
   const entry = ledger.days[day] || emptyDayLedger(day);
   const spec = accountState?.spec || TIER_SPECS.unknown;
   const q = spec.quotas;
+  const isLightModel = /2\.1|lite/i.test(String(defaultModel || ""));
 
-  // 构建面向当前会员档位的进度条列表
+  // 轻量模型（NB 2.1 / 2 Lite）在 Flow 属于高吞吐动态池，参考上限约为 NB3 的 2~3 倍
+  const scale = isLightModel ? 2 : 1;
+
+  // 构建面向当前会员档位的进度条列表（固定主+副 2 条核心条，保证与 Gemini 卡片视觉等价；Ultra 额外展示超分条）
   const bars = [];
   if (spec.id === "free" || spec.id === "unknown") {
-    const lim1k = customDailyLimit > 0 ? customDailyLimit : q.daily1k;
-    bars.push({ key: "1k", label: "1K 原生额度", used: entry.byTier["1k"] || 0, limit: lim1k });
-    bars.push({ key: "2k", label: "2K 放大额度", used: entry.byTier["2k"] || 0, limit: q.daily2kUpscale });
+    const lim1k = customDailyLimit > 0 ? customDailyLimit : q.daily1k * scale;
+    bars.push({ key: "1k", label: "1K 标准额度", used: entry.byTier["1k"] || 0, limit: lim1k, dynamic: isLightModel });
+    bars.push({ key: "2k", label: "2K 高清放大", used: entry.byTier["2k"] || 0, limit: q.daily2kUpscale, dynamic: isLightModel });
   } else if (spec.id === "ultra") {
-    const lim2k = customDailyLimit > 0 ? customDailyLimit : q.daily2k;
-    bars.push({ key: "2k", label: "2K 原生额度", used: entry.byTier["2k"] || 0, limit: lim2k });
-    bars.push({ key: "1k", label: "1K 原生额度", used: entry.byTier["1k"] || 0, limit: q.daily1k });
-    bars.push({ key: "4k", label: "4K 超分额度", used: entry.byTier["4k"] || 0, limit: q.daily4k });
-    bars.push({ key: "8k", label: "8K 超分额度", used: entry.byTier["8k"] || 0, limit: q.daily8k });
+    const lim2k = customDailyLimit > 0 ? customDailyLimit : q.daily2k * scale;
+    bars.push({ key: "2k", label: "2K 高清额度", used: entry.byTier["2k"] || 0, limit: lim2k, dynamic: isLightModel });
+    bars.push({ key: "1k", label: "1K 标准额度", used: entry.byTier["1k"] || 0, limit: q.daily1k * scale, dynamic: isLightModel });
+    bars.push({ key: "4k", label: "4K 超分额度", used: entry.byTier["4k"] || 0, limit: q.daily4k, dynamic: false });
+    bars.push({ key: "8k", label: "8K 超分额度", used: entry.byTier["8k"] || 0, limit: q.daily8k, dynamic: false });
   } else {
     // Pro / Plus
-    const lim2k = customDailyLimit > 0 ? customDailyLimit : q.daily2k;
-    bars.push({ key: "2k", label: "2K 原生额度", used: entry.byTier["2k"] || 0, limit: lim2k });
-    bars.push({ key: "1k", label: "1K 原生额度", used: entry.byTier["1k"] || 0, limit: q.daily1k });
+    const lim2k = customDailyLimit > 0 ? customDailyLimit : q.daily2k * scale;
+    bars.push({ key: "2k", label: "2K 高清额度", used: entry.byTier["2k"] || 0, limit: lim2k, dynamic: isLightModel });
+    bars.push({ key: "1k", label: "1K 标准额度", used: entry.byTier["1k"] || 0, limit: q.daily1k * scale, dynamic: isLightModel });
   }
 
   return {
     date: day,
-    totalImages: entry.totalImages,
+    totalImages: entry.totalImages || 0,
+    geminiImages: entry.geminiImages || 0,
+    isLightModel,
+    modelNote: isLightModel ? "轻量模型动态高额度参考" : "Nano Banana 3 每日参考",
     byTier: entry.byTier,
     byModel: entry.byModel,
     savedUsd: Number((entry.savedUsd || 0).toFixed(2)),

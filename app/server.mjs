@@ -33,7 +33,9 @@ import {
   enforceTierQuality,
   getTodayUsageSummary,
   loadAccountState,
+  recordGeminiGeneratedImages,
   recordGeneratedImages,
+  resetGeminiTodayUsage,
   resetTodayUsage,
 } from "./account-quota.mjs";
 import { inspectFlowDialogsViaCdp, resolveFlowDialogsViaCdp } from "./flow-onboarding.mjs";
@@ -51,7 +53,7 @@ import {
   mapAspectToGeminiWeb,
 } from "./gemini-web.mjs";
 
-const APP_VERSION = "1.3.0";
+const APP_VERSION = "1.3.1";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
@@ -156,7 +158,7 @@ function clampAspectForModel(aspectRatio, flowModel) {
   }
   return {
     aspectRatio: best.label,
-    downgradedNote: `Nano Banana 2 Lite 仅支持 5 种经典比例，已将 ${aspectRatio} 自动匹配为 ${best.label}`,
+    downgradedNote: `Nano Banana 2 Lite 已自动将规格 ${aspectRatio} 对齐为 ${best.label}`,
   };
 }
 
@@ -866,12 +868,19 @@ async function executeGeminiWebBatch({
   isFallback = false,
 }) {
   cleanupOldRefs(false);
-  const safeCount = Math.max(1, Math.min(MAX_FLOW_CONCURRENCY, variants));
+  // Gemini 网页版仅支持 1 并发，任何大于 1 的并发请求统一自动压为 1 张
+  const rawVariants = Math.max(1, Number(variants || 1));
+  if (rawVariants > 1) {
+    concurrencyStats.clampedCount += rawVariants - 1;
+    concurrencyStats.lastClampNote = `Gemini 网页版仅支持 1 并发，已自动将本次 ${rawVariants} 张请求压为 1 张`;
+    log("WARN", concurrencyStats.lastClampNote);
+  }
+  const safeCount = 1;
   const targetOutDir = getEffectiveOutputDir(config);
   const mappedAspect = mapAspectToGeminiWeb(aspectRatio);
   const aspectDowngradedNote =
     aspectRatio && aspectRatio !== mappedAspect
-      ? `Gemini 网页版仅支持 5 种比例，已将 ${aspectRatio} 自动匹配为 ${mappedAspect}`
+      ? `Gemini 网页版已自动将规格 ${aspectRatio} 对齐为 ${mappedAspect}`
       : "";
   const refDims = refMeta
     .slice(0, 3)
@@ -895,6 +904,8 @@ async function executeGeminiWebBatch({
     results.push({ ...img, serveName });
   }
 
+  recordGeminiGeneratedImages(results.length);
+
   const cleanRes = enforceOutputStorageLimit(config);
   if (cleanRes.cleanedCount > 0) {
     log("INFO", `出图目录超出 ${config.maxOutputStorageGb} GB 上限，已自动清理 ${cleanRes.cleanedCount} 张旧图（释放 ${cleanRes.freedMb} MB）`);
@@ -905,8 +916,8 @@ async function executeGeminiWebBatch({
     time: new Date().toLocaleTimeString("zh-CN", { hour12: false }),
     engine: isFallback ? "Gemini 网页版（Flow 兜底）" : "Gemini 网页版",
     clientModel: clientModel || "(未指定)",
-    flowModel: "Gemini Web (Nano Banana)",
-    requestedAspectRaw: requestedAspectRaw || "未指定（按参考图比例）",
+    flowModel: "Gemini 网页版",
+    requestedAspectRaw: requestedAspectRaw || "默认规格",
     requestedSizeRaw: requestedSizeRaw || "自适应 1K~2K",
     refDimensions: refDims || "无参考图",
     mappedAspect,
@@ -961,8 +972,22 @@ function generateViaFlow({
   const refFiles = refSlice.map((r) => r.filePath);
   const refMeta = refSlice.map((r) => ({ width: r.width, height: r.height }));
 
-  // 若面板切换为「仅用 Gemini 网页版」，直接走 Gemini 网页版串行出图通道
+  // 若面板切换为「仅用 Gemini 网页版」，强制单并发（上限 1），超出并发全部压为 1
   if (config.engineMode === "gemini_web_only") {
+    const enforce = config.enforceMaxConcurrency !== false;
+    const inFlight = getGeminiWebInFlightCount();
+    if (enforce && inFlight >= 1) {
+      concurrencyStats.clampedCount += reqCount;
+      concurrencyStats.lastClampNote = "Gemini 网页版仅支持 1 并发（当前已有 1 张生成中），超出请求已自动压限";
+      log("WARN", concurrencyStats.lastClampNote);
+      return Promise.reject(
+        new BridgeHttpError(
+          429,
+          "Gemini 网页版仅支持 1 并发，当前已有 1 张正在生成，已自动拦截多余并发。请等当前图片完成后再发。",
+          "gemini_concurrency_clamped",
+        ),
+      );
+    }
     return executeGeminiWebBatch({
       prompt: cleanPrompt,
       refFiles,
@@ -1392,7 +1417,7 @@ const server = createServer(async (req, res) => {
         flowMcpAlive,
         flow,
         account: accountState,
-        usage: getTodayUsageSummary(accountState, config.customDailyLimit),
+        usage: getTodayUsageSummary(accountState, config.customDailyLimit, config.defaultModel),
         geminiUsage: geminiUsageState,
         storage: getOutputStorageStats(config),
         tierSpecs: TIER_SPECS,
@@ -1425,17 +1450,26 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true,
         account: detected,
-        usage: getTodayUsageSummary(detected, config.customDailyLimit),
+        usage: getTodayUsageSummary(detected, config.customDailyLimit, config.defaultModel),
         config,
       });
     }
 
     if (req.method === "POST" && pathname === "/api/panel/reset-usage") {
       resetTodayUsage();
-      log("INFO", "已手动清零今日额度计数");
+      log("INFO", "已手动清零 Flow 今日额度计数");
       return sendJson(res, 200, {
         ok: true,
-        usage: getTodayUsageSummary(accountState, config.customDailyLimit),
+        usage: getTodayUsageSummary(accountState, config.customDailyLimit, config.defaultModel),
+      });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/reset-gemini-usage") {
+      resetGeminiTodayUsage();
+      log("INFO", "已手动清零 Gemini 网页版今日计数");
+      return sendJson(res, 200, {
+        ok: true,
+        usage: getTodayUsageSummary(accountState, config.customDailyLimit, config.defaultModel),
       });
     }
 
