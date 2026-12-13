@@ -34,7 +34,7 @@ export const DEFAULT_CONFIG = {
   coalesceWindowMs: 1400, // 同图同提示词并发自动合并窗口（毫秒）
   enforceMaxConcurrency: true, // 全局通用：检测到 >=5 并发自动压成最多 4 张
   closeBrowserOnExit: false,
-  closeAction: "ask", // "ask" = 每次询问(A彻底退出/B藏托盘), "hide", "exit"
+  closeAction: "hide", // "hide" = 默认隐藏到系统托盘, "exit" = 直接彻底退出
   autoOpenPanelOnStart: true,
   theme: "dark", // "dark" | "light" | "system"
 };
@@ -72,8 +72,8 @@ export function saveConfig(patch) {
   merged.defaultDownloadQuality = validQ.has(merged.defaultDownloadQuality) ? merged.defaultDownloadQuality : "upscaled";
   merged.enforceMaxConcurrency = merged.enforceMaxConcurrency !== false;
   merged.closeBrowserOnExit = Boolean(merged.closeBrowserOnExit);
-  const validClose = new Set(["ask", "hide", "exit"]);
-  merged.closeAction = validClose.has(merged.closeAction) ? merged.closeAction : "ask";
+  const validClose = new Set(["hide", "exit"]);
+  merged.closeAction = validClose.has(merged.closeAction) ? merged.closeAction : "hide";
   merged.autoOpenPanelOnStart = Boolean(merged.autoOpenPanelOnStart);
   merged.customBrowserPath = String(merged.customBrowserPath || "").trim();
   merged.flowProjectName = String(merged.flowProjectName || "FlowBridgeNB3").trim() || "FlowBridgeNB3";

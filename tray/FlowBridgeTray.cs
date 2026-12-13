@@ -144,105 +144,6 @@ namespace FlowBridgeTray
         }
     }
 
-    public enum CloseChoice { Cancel, ExitApp, HideToTray }
-
-    // 精致双主题关闭确认弹窗（A. 彻底退出软件 / B. 隐藏到系统托盘）
-    public class ClosePromptDialog : Form
-    {
-        public CloseChoice Choice { get; private set; }
-        public bool RememberChoice { get { return chkRemember.Checked; } }
-        private readonly bool isDark;
-        private CheckBox chkRemember;
-
-        public ClosePromptDialog(Icon appIcon, bool darkTheme)
-        {
-            isDark = darkTheme;
-            Choice = CloseChoice.Cancel;
-            AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "关闭 FlowBridge";
-            Icon = appIcon;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(448, 224);
-            BackColor = isDark ? Color.FromArgb(18, 22, 31) : Color.FromArgb(247, 249, 252);
-            ForeColor = isDark ? Color.FromArgb(238, 242, 250) : Color.FromArgb(19, 25, 38);
-            Font = new Font("Microsoft YaHei UI", 9.5f);
-
-            var lblTitle = new Label
-            {
-                Text = "点击关闭按钮时，你希望执行哪项操作？",
-                Location = new Point(22, 18),
-                Size = new Size(396, 24),
-                Font = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Bold),
-                ForeColor = isDark ? Color.FromArgb(238, 242, 250) : Color.FromArgb(19, 25, 38),
-            };
-
-            var lblSub = new Label
-            {
-                Text = "选「隐藏到托盘」后软件会继续在右下角后台运行，随时可重新打开；\n选「彻底退出」会立即关闭 8787 / 8788 本地监听与全部子进程。",
-                Location = new Point(22, 46),
-                Size = new Size(396, 38),
-                Font = new Font("Microsoft YaHei UI", 8.5f),
-                ForeColor = isDark ? Color.FromArgb(154, 164, 188) : Color.FromArgb(82, 96, 119),
-            };
-
-            var btnHide = new Button
-            {
-                Text = "B. 隐藏到导航栏右下角托盘（推荐）",
-                Location = new Point(22, 94),
-                Size = new Size(396, 36),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = isDark ? Color.FromArgb(88, 118, 244) : Color.FromArgb(59, 99, 246),
-                ForeColor = Color.White,
-                Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold),
-                Cursor = Cursors.Hand,
-            };
-            btnHide.FlatAppearance.BorderSize = 0;
-            btnHide.Click += (s, e) => { Choice = CloseChoice.HideToTray; Close(); };
-
-            var btnExit = new Button
-            {
-                Text = "A. 彻底退出软件（关闭网关与后台服务）",
-                Location = new Point(22, 138),
-                Size = new Size(396, 34),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = isDark ? Color.FromArgb(52, 24, 30) : Color.FromArgb(254, 242, 242),
-                ForeColor = isDark ? Color.FromArgb(255, 138, 145) : Color.FromArgb(196, 43, 56),
-                Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular),
-                Cursor = Cursors.Hand,
-            };
-            btnExit.FlatAppearance.BorderColor = isDark ? Color.FromArgb(150, 62, 70) : Color.FromArgb(245, 183, 188);
-            btnExit.FlatAppearance.BorderSize = 1;
-            btnExit.Click += (s, e) => { Choice = CloseChoice.ExitApp; Close(); };
-
-            chkRemember = new CheckBox
-            {
-                Text = "记住本次选择，下次不再提示（可随时在设置页改回）",
-                Location = new Point(24, 180),
-                Size = new Size(396, 22),
-                Font = new Font("Microsoft YaHei UI", 8.5f),
-                ForeColor = isDark ? Color.FromArgb(154, 164, 188) : Color.FromArgb(82, 96, 119),
-            };
-
-            Controls.Add(lblTitle);
-            Controls.Add(lblSub);
-            Controls.Add(btnHide);
-            Controls.Add(btnExit);
-            Controls.Add(chkRemember);
-
-            AcceptButton = btnHide;
-        }
-
-        protected override void OnHandleCreated(EventArgs e)
-        {
-            base.OnHandleCreated(e);
-            NativeWin32.ApplyWindowTheme(Handle, isDark);
-        }
-    }
-
     // 原生双主题 WebView2 主控面板窗体
     public class MainPanelForm : Form
     {
@@ -374,36 +275,14 @@ namespace FlowBridgeTray
                 return;
             }
 
-            // 拦截用户点击右上角 ×，按配置弹出 A/B 二选一深色弹窗
+            // 默认直接隐藏到右下角系统托盘；若用户在设置页改为 "exit" 则直接彻底退出
             e.Cancel = true;
-            string action = owner.ReadCloseAction();
-
-            if (action == "hide")
-            {
-                Hide();
-                return;
-            }
-            if (action == "exit")
+            if (owner.ReadCloseAction() == "exit")
             {
                 owner.ShutdownAllAndExit();
                 return;
             }
-
-            using (var dlg = new ClosePromptDialog(Icon, isDarkTheme))
-            {
-                dlg.ShowDialog(this);
-                if (dlg.Choice == CloseChoice.HideToTray)
-                {
-                    if (dlg.RememberChoice) owner.SaveCloseActionAsync("hide");
-                    Hide();
-                    owner.ShowHiddenBalloon();
-                }
-                else if (dlg.Choice == CloseChoice.ExitApp)
-                {
-                    if (dlg.RememberChoice) owner.SaveCloseActionAsync("exit");
-                    owner.ShutdownAllAndExit();
-                }
-            }
+            Hide();
         }
     }
 
@@ -484,12 +363,12 @@ namespace FlowBridgeTray
         {
             try
             {
-                if (!File.Exists(ConfigFilePath)) return "ask";
+                if (!File.Exists(ConfigFilePath)) return "hide";
                 string txt = File.ReadAllText(ConfigFilePath, Encoding.UTF8);
-                var m = Regex.Match(txt, "\"closeAction\"\\s*:\\s*\"(ask|hide|exit)\"", RegexOptions.IgnoreCase);
-                return m.Success ? m.Groups[1].Value.ToLowerInvariant() : "ask";
+                var m = Regex.Match(txt, "\"closeAction\"\\s*:\\s*\"(hide|exit)\"", RegexOptions.IgnoreCase);
+                return m.Success ? m.Groups[1].Value.ToLowerInvariant() : "hide";
             }
-            catch { return "ask"; }
+            catch { return "hide"; }
         }
 
         public bool ResolveIsDarkTheme(string overrideMode = null)

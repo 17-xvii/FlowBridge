@@ -1177,13 +1177,12 @@
               <div class="setting-row">
                 <div class="setting-info">
                   <div class="setting-name">点击右上角关闭按钮（×）时的行为</div>
-                  <div class="setting-hint">可选择每次弹窗二选一、默认隐藏到托盘或直接彻底退出</div>
+                  <div class="setting-hint">默认隐藏到右下角系统托盘后台运行；若希望点 × 直接彻底退出可在此修改</div>
                 </div>
                 <div class="setting-ctrl">
                   <select id="cfgCloseAction">
-                    <option value="ask">每次询问（A 彻底退出 / B 隐藏托盘）</option>
-                    <option value="hide">直接隐藏到右下角托盘</option>
-                    <option value="exit">直接彻底退出并释放全部端口</option>
+                    <option value="hide">隐藏到右下角系统托盘（默认）</option>
+                    <option value="exit">直接彻底退出软件并释放全部端口</option>
                   </select>
                 </div>
               </div>
@@ -2010,7 +2009,7 @@
         qSel.value = opt && !opt.disabled ? desiredQ : "upscaled";
         document.getElementById("cfgPauseMin").value = cfg.pauseMinSeconds ?? 5;
         document.getElementById("cfgPauseMax").value = cfg.pauseMaxSeconds ?? 15;
-        document.getElementById("cfgCloseAction").value = cfg.closeAction || "ask";
+        document.getElementById("cfgCloseAction").value = cfg.closeAction === "exit" ? "exit" : "hide";
         document.getElementById("cfgDailyLimit").value = cfg.customDailyLimit ?? 0;
         document.getElementById("cfgCoalesceMs").value = cfg.coalesceWindowMs ?? 1400;
         document.getElementById("cfgTimeoutSec").value = cfg.waitTimeoutSeconds ?? 360;
