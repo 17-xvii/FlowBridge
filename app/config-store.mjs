@@ -20,12 +20,15 @@ export const DEFAULT_CONFIG = {
   flowMcpPort: 8787,
   cdpPort: 9333,
   flowProjectName: "FlowBridgeNB3",
-  defaultDownloadQuality: "upscaled", // "upscaled" = 2K, "original" = 1K
+  defaultDownloadQuality: "upscaled", // "upscaled" = 2K (or best available), "original" = 1K, "upscaled_4k", "upscaled_8k"
   customBrowserPath: "",
   pauseMinSeconds: 5,
   pauseMaxSeconds: 15,
-  waitTimeoutSeconds: 300,
+  waitTimeoutSeconds: 360,
+  coalesceWindowMs: 1400, // 同图同提示词并发自动合并窗口（毫秒）
+  enforceMaxConcurrency: true, // 全局通用：检测到 >=5 并发自动压成最多 4 张
   closeBrowserOnExit: false,
+  closeAction: "ask", // "ask" = 每次询问(A彻底退出/B藏托盘), "hide", "exit"
   autoOpenPanelOnStart: true,
 };
 
@@ -43,15 +46,19 @@ export function loadConfig() {
 
 export function saveConfig(patch) {
   const merged = { ...loadConfig(), ...patch };
-  // 参数范围防护
   merged.port = Math.max(1024, Math.min(65535, Number(merged.port) || 8788));
   merged.flowMcpPort = Math.max(1024, Math.min(65535, Number(merged.flowMcpPort) || 8787));
   merged.cdpPort = Math.max(1024, Math.min(65535, Number(merged.cdpPort) || 9333));
   merged.pauseMinSeconds = Math.max(1, Math.min(120, Number(merged.pauseMinSeconds) || 5));
   merged.pauseMaxSeconds = Math.max(merged.pauseMinSeconds, Math.min(180, Number(merged.pauseMaxSeconds) || 15));
-  merged.waitTimeoutSeconds = Math.max(60, Math.min(600, Number(merged.waitTimeoutSeconds) || 300));
-  merged.defaultDownloadQuality = merged.defaultDownloadQuality === "original" ? "original" : "upscaled";
+  merged.waitTimeoutSeconds = Math.max(60, Math.min(900, Number(merged.waitTimeoutSeconds) || 360));
+  merged.coalesceWindowMs = Math.max(200, Math.min(5000, Number(merged.coalesceWindowMs) || 1400));
+  const validQ = new Set(["original", "upscaled", "upscaled_4k", "upscaled_8k"]);
+  merged.defaultDownloadQuality = validQ.has(merged.defaultDownloadQuality) ? merged.defaultDownloadQuality : "upscaled";
+  merged.enforceMaxConcurrency = merged.enforceMaxConcurrency !== false;
   merged.closeBrowserOnExit = Boolean(merged.closeBrowserOnExit);
+  const validClose = new Set(["ask", "hide", "exit"]);
+  merged.closeAction = validClose.has(merged.closeAction) ? merged.closeAction : "ask";
   merged.autoOpenPanelOnStart = Boolean(merged.autoOpenPanelOnStart);
   merged.customBrowserPath = String(merged.customBrowserPath || "").trim();
   merged.flowProjectName = String(merged.flowProjectName || "FlowBridgeNB3").trim() || "FlowBridgeNB3";

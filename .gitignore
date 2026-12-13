@@ -6,8 +6,9 @@ data/
 runtime/
 node_modules/
 
-# 编译产物与导出压缩包（通过 Releases 发布）
+# 编译产物、WebView2 第三方 DLL 与导出压缩包（通过 Releases 发布）
 FlowBridge.exe
+tray/webview2/
 *.zip
 
 # 系统垃圾文件

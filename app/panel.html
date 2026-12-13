@@ -4,113 +4,224 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>FlowBridge · Nano Banana 3 本地网关</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <style>
     :root {
-      --bg: #0f1117;
-      --card: #171a23;
-      --card-2: #1e2230;
-      --border: #2a2f42;
-      --text: #e8ecf5;
-      --muted: #939db5;
+      --bg: #0b0d13;
+      --surface: #12151f;
+      --surface-2: #181c29;
+      --surface-hover: #1f2536;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text: #eef2fa;
+      --text-dim: #9aa4bc;
+      --text-muted: #6c768e;
       --accent: #6c8cff;
-      --accent-hover: #839eff;
-      --green: #38d39f;
-      --amber: #f5b942;
+      --accent-soft: rgba(108, 140, 255, 0.14);
+      --mint: #38d39f;
+      --mint-soft: rgba(56, 211, 159, 0.14);
+      --amber: #f6b73c;
+      --amber-soft: rgba(246, 183, 60, 0.12);
       --red: #ff6b72;
+      --red-soft: rgba(255, 107, 114, 0.12);
       --radius: 12px;
+      --radius-sm: 8px;
     }
+
     * { box-sizing: border-box; }
-    body {
+    html, body {
       margin: 0;
-      font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
-      background: var(--bg);
+      padding: 0;
+      background:
+        radial-gradient(640px 260px at 14% -4%, rgba(93, 124, 255, 0.14), transparent 65%),
+        radial-gradient(520px 240px at 88% 0%, rgba(56, 211, 159, 0.09), transparent 60%),
+        var(--bg);
       color: var(--text);
-      font-size: 13.5px;
+      font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 13px;
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
+      user-select: none;
+      overflow-x: hidden;
     }
+
+    /* 极细暗色胶囊滚动条（彻底替换丑陋的原生灰白滑块） */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.13);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+    ::-webkit-scrollbar-corner { background: transparent; }
+
     .wrap {
-      max-width: 820px;
+      max-width: 860px;
       margin: 0 auto;
-      padding: 18px 20px 24px;
+      padding: 16px 20px 20px;
     }
+
+    /* 顶栏 */
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 16px;
+      margin-bottom: 12px;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 11px;
     }
     .logo {
       width: 34px;
       height: 34px;
-      border-radius: 9px;
-      background: linear-gradient(135deg, #5d7cff, #38d39f);
+      border-radius: 10px;
+      background: linear-gradient(135deg, #5d7cff 0%, #38d39f 100%);
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: 800;
-      color: #0b0e14;
-      font-size: 16px;
-      letter-spacing: -0.5px;
+      color: #090c12;
+      font-size: 15px;
+      letter-spacing: -0.6px;
+      box-shadow: 0 4px 14px rgba(80, 145, 255, 0.25);
+    }
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
     .brand h1 {
       margin: 0;
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 700;
+      letter-spacing: -0.2px;
+    }
+    .ver-pill {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: #a8beff;
+      border: 1px solid rgba(108, 140, 255, 0.28);
     }
     .brand p {
       margin: 1px 0 0;
-      font-size: 12px;
-      color: var(--muted);
+      font-size: 11.5px;
+      color: var(--text-dim);
     }
-    .badge {
+    .status-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 5px 10px;
+      gap: 7px;
+      padding: 5px 12px;
       border-radius: 999px;
       font-size: 12px;
-      background: var(--card);
+      font-weight: 500;
+      background: var(--surface);
       border: 1px solid var(--border);
-      color: var(--muted);
+      color: var(--text);
     }
     .dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
-      background: var(--muted);
+      background: var(--text-muted);
+      flex-shrink: 0;
     }
-    .dot.ok { background: var(--green); box-shadow: 0 0 8px rgba(56, 211, 159, 0.7); }
-    .dot.warn { background: var(--amber); box-shadow: 0 0 8px rgba(245, 185, 66, 0.7); }
-    .dot.err { background: var(--red); }
+    .dot.ok { background: var(--mint); box-shadow: 0 0 8px rgba(56, 211, 159, 0.75); }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 8px rgba(246, 183, 60, 0.75); }
+    .dot.err { background: var(--red); box-shadow: 0 0 8px rgba(255, 107, 114, 0.75); }
 
+    /* 醒目并发提示横幅 */
+    .limit-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border-radius: var(--radius);
+      background: linear-gradient(90deg, rgba(246, 183, 60, 0.13) 0%, rgba(108, 140, 255, 0.08) 100%);
+      border: 1px solid rgba(246, 183, 60, 0.36);
+    }
+    .limit-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+    }
+    .limit-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: rgba(246, 183, 60, 0.2);
+      color: #ffd16b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .limit-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #ffe094;
+      margin-bottom: 2px;
+    }
+    .limit-desc {
+      font-size: 11.5px;
+      color: #d6dbe8;
+      line-height: 1.45;
+    }
+    .limit-meter {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      flex-shrink: 0;
+      padding-left: 10px;
+      border-left: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .meter-num {
+      font-family: Consolas, monospace;
+      font-size: 15px;
+      font-weight: 700;
+      color: #ffe094;
+      line-height: 1.2;
+    }
+    .meter-sub {
+      font-size: 10.5px;
+      color: var(--text-dim);
+      white-space: nowrap;
+      margin-top: 2px;
+    }
+
+    /* 三状态卡 */
     .grid-3 {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .stat-card {
-      background: var(--card);
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 12px 14px;
+      padding: 11px 13px;
     }
     .stat-label {
-      font-size: 11.5px;
-      color: var(--muted);
-      margin-bottom: 4px;
+      font-size: 11px;
+      color: var(--text-muted);
       display: flex;
-      align-items: center;
       justify-content: space-between;
+      margin-bottom: 4px;
     }
     .stat-val {
-      font-size: 14.5px;
+      font-size: 13.5px;
       font-weight: 600;
       display: flex;
       align-items: center;
@@ -118,154 +229,197 @@
     }
     .stat-sub {
       margin-top: 4px;
-      font-size: 11.5px;
-      color: var(--muted);
+      font-size: 11px;
+      color: var(--text-dim);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
+    /* 通用卡片 */
     .card {
-      background: var(--card);
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 14px 16px;
-      margin-bottom: 14px;
+      padding: 12px 15px;
+      margin-bottom: 12px;
     }
-    .card-title {
-      font-size: 13.5px;
-      font-weight: 600;
-      margin: 0 0 10px;
+    .card-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      margin-bottom: 9px;
     }
+    .card-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #dce3f5;
+      letter-spacing: 0.1px;
+    }
+    .card-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
     .actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 7px;
     }
     button {
-      border: 1px solid var(--border);
-      background: var(--card-2);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
       color: var(--text);
-      padding: 7px 12px;
-      border-radius: 8px;
-      font-size: 12.5px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
       font-family: inherit;
     }
-    button:hover { border-color: var(--accent); background: #252b3d; }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button:hover { background: var(--surface-hover); border-color: rgba(108, 140, 255, 0.55); }
+    button:active { transform: scale(0.985); }
     button.primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #0b0e16;
+      background: linear-gradient(135deg, #6384ff, #5071f2);
+      border-color: transparent;
+      color: #ffffff;
       font-weight: 600;
+      box-shadow: 0 2px 10px rgba(93, 124, 255, 0.25);
     }
-    button.primary:hover { background: var(--accent-hover); }
+    button.primary:hover { filter: brightness(1.08); }
     button.danger {
-      border-color: rgba(255, 107, 114, 0.4);
-      color: var(--red);
-      background: rgba(255, 107, 114, 0.08);
+      background: var(--red-soft);
+      border-color: rgba(255, 107, 114, 0.35);
+      color: #ff8c91;
     }
-    button.danger:hover { background: rgba(255, 107, 114, 0.18); border-color: var(--red); }
+    button.danger:hover { background: rgba(255, 107, 114, 0.22); border-color: var(--red); color: #fff; }
 
-    .copy-row {
+    /* 接入信息 */
+    .connect-grid {
       display: grid;
-      grid-template-columns: 100px 1fr auto;
+      grid-template-columns: 1fr 1fr;
       gap: 8px;
-      align-items: center;
       margin-bottom: 8px;
     }
-    .copy-row label { color: var(--muted); font-size: 12.5px; }
-    .mono {
-      font-family: Consolas, "Cascadia Code", monospace;
-      background: #10131b;
+    .copy-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #0d1017;
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 10px;
-      color: #c8d6ff;
-      font-size: 12.5px;
+      border-radius: var(--radius-sm);
+      padding: 5px 6px 5px 10px;
+    }
+    .copy-meta {
+      min-width: 0;
+    }
+    .copy-meta small {
+      display: block;
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1.2;
+    }
+    .copy-meta .mono {
+      font-family: Consolas, "Cascadia Code", monospace;
+      color: #bed0ff;
+      font-size: 12px;
+      user-select: text;
+      white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      white-space: nowrap;
+      display: block;
     }
     .tips {
-      margin-top: 10px;
-      padding: 9px 12px;
-      border-radius: 8px;
-      background: rgba(108, 140, 255, 0.08);
-      border: 1px solid rgba(108, 140, 255, 0.22);
-      font-size: 12px;
-      color: #c9d5f8;
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      background: rgba(108, 140, 255, 0.06);
+      border: 1px solid rgba(108, 140, 255, 0.16);
+      font-size: 11.5px;
+      color: var(--text-dim);
+      line-height: 1.55;
     }
+    .tips b { color: var(--text); font-weight: 600; }
     .tips code {
-      background: rgba(0, 0, 0, 0.35);
+      background: rgba(255, 255, 255, 0.08);
       padding: 1px 5px;
       border-radius: 4px;
       font-family: Consolas, monospace;
-      color: #fff;
+      color: #e2eaff;
+      font-size: 11px;
     }
 
+    /* 设置表单 */
     .form-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
+      gap: 10px 12px;
     }
     .field label {
       display: block;
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 5px;
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-bottom: 4px;
     }
     select, input[type="number"], input[type="text"] {
       width: 100%;
-      background: #10131b;
+      background: #0d1017;
       color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 10px;
-      font-size: 12.5px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 6px 9px;
+      font-size: 12px;
       font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s ease;
     }
+    select:focus, input:focus { border-color: var(--accent); }
     .inline-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
     .switches {
-      margin-top: 12px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
       display: flex;
       flex-wrap: wrap;
-      gap: 18px;
+      gap: 10px 18px;
     }
     .switch-item {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       cursor: pointer;
-      user-select: none;
-      font-size: 12.5px;
+      font-size: 12px;
+      color: #d6ddf0;
     }
-    .switch-item input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+    .switch-item input {
+      width: 14px;
+      height: 14px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
 
+    /* 日志区 */
     .log-box {
-      background: #0b0d13;
+      background: #080a0f;
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
-      height: 175px;
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      height: 145px;
       overflow-y: auto;
       font-family: Consolas, "Cascadia Code", monospace;
-      font-size: 11.5px;
+      font-size: 11.2px;
       line-height: 1.55;
-      color: #b7c2da;
+      color: #a9b5cf;
       white-space: pre-wrap;
       word-break: break-all;
+      user-select: text;
     }
-    .log-ok { color: var(--green); }
+    .log-ok { color: var(--mint); }
     .log-warn { color: var(--amber); }
     .log-err { color: var(--red); }
 
@@ -273,30 +427,40 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-top: 8px;
-      font-size: 12px;
-      color: var(--muted);
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--text-muted);
       gap: 12px;
     }
+    .footer-btns {
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
     .toast {
       position: fixed;
-      bottom: 18px;
-      right: 18px;
-      background: #232a3d;
-      border: 1px solid var(--accent);
+      bottom: 16px;
+      right: 16px;
+      background: #1d2334;
+      border: 1px solid rgba(108, 140, 255, 0.55);
       color: #fff;
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 12.5px;
+      padding: 7px 13px;
+      border-radius: 9px;
+      font-size: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
       opacity: 0;
       transform: translateY(8px);
-      transition: all 0.2s ease;
+      transition: all 0.18s ease;
       pointer-events: none;
+      z-index: 99;
     }
     .toast.show { opacity: 1; transform: translateY(0); }
 
-    @media (max-width: 680px) {
-      .grid-3, .form-grid { grid-template-columns: 1fr; }
+    @media (max-width: 720px) {
+      .grid-3, .form-grid, .connect-grid { grid-template-columns: 1fr; }
+      .limit-banner { flex-direction: column; align-items: flex-start; }
+      .limit-meter { border-left: none; padding-left: 0; align-items: flex-start; }
     }
   </style>
 </head>
@@ -306,21 +470,41 @@
       <div class="brand">
         <div class="logo">FB</div>
         <div>
-          <h1>FlowBridge · Nano Banana 3 本地网关</h1>
-          <p>通用 Gemini / OpenAI 协议转发 · 0 积分直连 Google Flow</p>
+          <div class="brand-title">
+            <h1>FlowBridge</h1>
+            <span class="ver-pill" id="verPill">v1.1.0</span>
+          </div>
+          <p>Google Flow (Nano Banana 3 · 0 积分) 本地通用 Gemini / OpenAI 网关</p>
         </div>
       </div>
-      <div class="badge" id="activeJobBadge">
+      <div class="status-pill">
         <span class="dot ok" id="topDot"></span>
         <span id="topStatus">待命中</span>
       </div>
     </header>
 
+    <!-- 醒目 4 并发限制与全软件通用监听提示 -->
+    <div class="limit-banner">
+      <div class="limit-left">
+        <div class="limit-icon">!</div>
+        <div>
+          <div class="limit-title">并发上限提示：受 Google Flow 自身机制限制，最多支持 4 并发</div>
+          <div class="limit-desc">
+            本监听做在本地 HTTP 网关层，对<b>修图轮椅及所有接入 127.0.0.1:8788 的软件 / 插件全部通用</b>：同图连发 2～4 张自动合并为 Flow <b>x2/x3/x4</b> 提速；检测到 <b>≥ 5 并发</b>会自动压至 4 张。
+          </div>
+        </div>
+      </div>
+      <div class="limit-meter">
+        <div class="meter-num" id="concMeter">0 / 4</div>
+        <div class="meter-sub" id="concStats">已合并 0 · 已压限 0</div>
+      </div>
+    </div>
+
     <div class="grid-3">
       <div class="stat-card">
         <div class="stat-label"><span>本地 API 网关</span><span id="gwPortText">:8788</span></div>
         <div class="stat-val"><span class="dot ok"></span>运行中</div>
-        <div class="stat-sub" id="gwModeText">默认 2K 高清 · 写死 0 积分</div>
+        <div class="stat-sub" id="gwModeText">2K 高清 · 死守 0 积分</div>
       </div>
       <div class="stat-card">
         <div class="stat-label"><span>Flow 内核服务</span><span id="mcpPortText">:8787</span></div>
@@ -328,59 +512,70 @@
         <div class="stat-sub" id="browserText">自动识别浏览器中...</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label"><span>Google Flow 登录态</span><span>CDP</span></div>
+        <div class="stat-label"><span>Google Flow 状态</span><span>CDP</span></div>
         <div class="stat-val"><span class="dot" id="flowDot"></span><span id="flowText">检测中...</span></div>
         <div class="stat-sub" id="flowSub">等待检测...</div>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title">
-        <span>快捷操作</span>
-        <span style="font-size:11.5px;color:var(--muted)" id="outputPathHint"></span>
+      <div class="card-head">
+        <span class="card-title">快捷操作</span>
+        <span class="card-hint" id="outputPathHint"></span>
       </div>
       <div class="actions">
         <button class="primary" id="btnOpenFlow">打开 Flow 浏览器 / 去登录</button>
-        <button id="btnNewProject">在 Flow 里自动新建项目</button>
-        <button id="btnOpenOutput">打开出图文件夹</button>
-        <button id="btnRefresh">立即刷新状态</button>
+        <button id="btnNewProject">在 Flow 自动新建项目</button>
+        <button id="btnOpenOutput">打开出图目录</button>
+        <button id="btnRefresh">刷新状态</button>
         <button id="btnCleanRefs">清理临时参考图</button>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title"><span>在第三方软件里这样填（通用接入参数）</span></div>
-      <div class="copy-row">
-        <label>接口地址 URL</label>
-        <div class="mono" id="urlVal">http://127.0.0.1:8788/</div>
-        <button onclick="copyText('urlVal')">复制地址</button>
+      <div class="card-head">
+        <span class="card-title">软件接入参数（点击一键复制）</span>
+        <span class="card-hint">兼容 Gemini / OpenAI 双协议</span>
       </div>
-      <div class="copy-row">
-        <label>接口密钥 Key</label>
-        <div class="mono" id="keyVal">sk-flow-local</div>
-        <button onclick="copyText('keyVal')">复制密钥</button>
+      <div class="connect-grid">
+        <div class="copy-box">
+          <div class="copy-meta">
+            <small>接口地址 (Base URL)</small>
+            <span class="mono" id="urlVal">http://127.0.0.1:8788/</span>
+          </div>
+          <button onclick="copyText('urlVal')">复制</button>
+        </div>
+        <div class="copy-box">
+          <div class="copy-meta">
+            <small>接口密钥 (API Key · 任意字符)</small>
+            <span class="mono" id="keyVal">sk-flow-local</span>
+          </div>
+          <button onclick="copyText('keyVal')">复制</button>
+        </div>
       </div>
       <div class="tips">
-        • <b>修图轮椅 V7</b>：生图格式选 <code>Gemini 生图格式</code>，验证方式选 <code>标准 Bearer</code>，模型选任意 NB3/Gemini 图像模型即可。<br/>
-        • <b>Cherry Studio / ChatBox / ComfyUI / PS 插件</b>：支持 <code>Gemini /v1beta</code>、<code>OpenAI /v1/images/generations</code>、<code>/v1/images/edits</code> 与 <code>/v1/chat/completions</code>，三种认证头均放行。
+        <b>修图轮椅 V7</b>：格式选 <code>Gemini 生图格式</code> · 验证选 <code>标准 Bearer</code> · 模型任选 NB3/Gemini 图像模型。<br/>
+        <b>其他软件（PS 插件 / Cherry Studio / ChatBox / ComfyUI）</b>：同时支持 <code>/v1beta/models/...:generateContent</code>、<code>/v1/images/generations</code>、<code>/v1/images/edits</code> 与 <code>/v1/chat/completions</code>。
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title">
-        <span>运行设置</span>
-        <button class="primary" id="btnSaveCfg" style="padding:5px 12px;font-size:12px;">保存设置</button>
+      <div class="card-head">
+        <span class="card-title">运行与并发设置</span>
+        <button class="primary" id="btnSaveCfg" style="padding:4px 12px;">保存设置</button>
       </div>
       <div class="form-grid">
         <div class="field">
-          <label>默认下载画质（未在客户端指定时）</label>
+          <label>默认下载画质（Ultra 号可尝鲜 4K/8K，Pro 号自动降级 2K）</label>
           <select id="cfgQuality">
-            <option value="upscaled">2K 高清放大（推荐 · 0 积分）</option>
-            <option value="original">1K 原图极速（出图更快）</option>
+            <option value="upscaled">2K 高清放大（Pro 推荐 · 0 积分）</option>
+            <option value="original">1K 原图极速（出图最快）</option>
+            <option value="upscaled_4k">4K 超分（需 Ultra，Pro 自动降级 2K）</option>
+            <option value="upscaled_8k">8K 超分（需 Ultra，Pro 自动降级 2K）</option>
           </select>
         </div>
         <div class="field">
-          <label>驱动浏览器（自动识别 Chrome / Edge / Brave）</label>
+          <label>驱动浏览器（自动探测本机 Chrome / Edge / Brave）</label>
           <select id="cfgBrowser"></select>
         </div>
         <div class="field">
@@ -391,40 +586,50 @@
           </div>
         </div>
         <div class="field">
-          <label>默认 Flow 项目名称</label>
-          <input type="text" id="cfgProject" placeholder="FlowBridgeNB3" />
+          <label>点击窗口右上角「×」时的行为</label>
+          <select id="cfgCloseAction">
+            <option value="ask">每次弹窗询问（A.彻底退出 / B.隐藏到托盘）</option>
+            <option value="hide">直接隐藏到右下角托盘继续后台运行</option>
+            <option value="exit">直接彻底退出软件并释放全部端口</option>
+          </select>
         </div>
       </div>
       <div class="switches">
+        <label class="switch-item">
+          <input type="checkbox" id="cfgEnforce4" />
+          <span>超过 4 并发自动压至 4 张（全接入软件通用）</span>
+        </label>
         <label class="switch-item">
           <input type="checkbox" id="cfgAutostart" />
           <span>开机自动静默启动（缩在右下角托盘）</span>
         </label>
         <label class="switch-item">
           <input type="checkbox" id="cfgCloseBrowser" />
-          <span>彻底退出时同时关闭独立 Flow 浏览器</span>
+          <span>彻底退出时同步关闭独立 Flow 浏览器</span>
         </label>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-title">
-        <span>实时运行日志（最近 30 条）</span>
-        <span style="font-size:11.5px;color:var(--muted)" id="lastRefreshText">自动刷新中</span>
+      <div class="card-head">
+        <span class="card-title">实时运行日志</span>
+        <span class="card-hint" id="lastRefreshText">自动刷新中</span>
       </div>
       <div class="log-box" id="logBox">正在加载日志...</div>
     </div>
 
     <footer>
-      <span>关闭此窗口后网关仍常驻右下角托盘；右键托盘图标可随时打开或彻底退出。</span>
-      <button class="danger" id="btnShutdown">彻底退出（释放全部端口）</button>
+      <span>点右上角 × 可选隐藏到右下角托盘或彻底退出，绝不留僵尸端口。</span>
+      <div class="footer-btns">
+        <button id="btnHide">隐藏到托盘</button>
+        <button class="danger" id="btnShutdown">彻底退出软件</button>
+      </div>
     </footer>
   </div>
 
   <div class="toast" id="toast"></div>
 
   <script>
-    let latestState = null;
     let dirtyForm = false;
 
     function showToast(msg) {
@@ -474,35 +679,39 @@
         const div = document.createElement("div");
         if (line.includes("[ERR]")) div.className = "log-err";
         else if (line.includes("[WARN]")) div.className = "log-warn";
-        else if (line.includes("出图成功")) div.className = "log-ok";
+        else if (line.includes("出图成功") || line.includes("已自动合并")) div.className = "log-ok";
         div.textContent = line;
         box.appendChild(div);
       }
       if (atBottom) box.scrollTop = box.scrollHeight;
     }
 
+    function qualityLabel(q) {
+      if (q === "original") return "1K 极速";
+      if (q === "upscaled_4k") return "4K (Ultra)";
+      if (q === "upscaled_8k") return "8K (Ultra)";
+      return "2K 高清";
+    }
+
     function applyState(s) {
-      latestState = s;
       const cfg = s.config || {};
+      const conc = s.concurrency || { activeImages: 0, maxConcurrency: 4, mergedBatches: 0, clampedCount: 0, elapsedSec: 0 };
+
+      document.getElementById("verPill").textContent = "v" + (s.version || "1.1.0");
       document.getElementById("gwPortText").textContent = ":" + cfg.port;
       document.getElementById("mcpPortText").textContent = ":" + cfg.flowMcpPort;
       document.getElementById("urlVal").textContent = "http://" + cfg.host + ":" + cfg.port + "/";
-      document.getElementById("gwModeText").textContent =
-        (cfg.defaultDownloadQuality === "original" ? "默认 1K 极速" : "默认 2K 高清") + " · 写死 0 积分";
+      document.getElementById("gwModeText").textContent = qualityLabel(cfg.defaultDownloadQuality) + " · 死守 0 积分";
       document.getElementById("outputPathHint").textContent = "输出目录: " + (s.outputRoot || "");
+
+      document.getElementById("concMeter").textContent = conc.activeImages + " / " + conc.maxConcurrency;
+      document.getElementById("concStats").textContent = "已合并 " + conc.mergedBatches + " 批 · 已压限 " + conc.clampedCount + " 张";
 
       const mcpDot = document.getElementById("mcpDot");
       const mcpText = document.getElementById("mcpText");
-      if (s.flowMcpAlive) {
-        mcpDot.className = "dot ok";
-        mcpText.textContent = "运行中";
-      } else {
-        mcpDot.className = "dot warn";
-        mcpText.textContent = "未就绪（按需拉起）";
-      }
-      document.getElementById("browserText").textContent = s.activeBrowser
-        ? s.activeBrowser.name
-        : "未检测到 Chrome/Edge";
+      mcpDot.className = s.flowMcpAlive ? "dot ok" : "dot warn";
+      mcpText.textContent = s.flowMcpAlive ? "运行中" : "未就绪";
+      document.getElementById("browserText").textContent = s.activeBrowser ? s.activeBrowser.name : "未检测到浏览器";
 
       const flowDot = document.getElementById("flowDot");
       const flowText = document.getElementById("flowText");
@@ -523,7 +732,7 @@
       } else if (!fl.inProject) {
         flowDot.className = "dot warn";
         flowText.textContent = "已登录 · 未进项目";
-        flowSub.textContent = "请点「自动新建项目」或在 Flow 点进项目";
+        flowSub.textContent = "请点「在 Flow 自动新建项目」";
       } else {
         flowDot.className = "dot ok";
         flowText.textContent = "已就绪 · 可生图";
@@ -532,9 +741,9 @@
 
       const topDot = document.getElementById("topDot");
       const topStatus = document.getElementById("topStatus");
-      if (s.activeRequest) {
+      if (conc.activeImages > 0) {
         topDot.className = "dot warn";
-        topStatus.textContent = "正在出图 (" + s.activeRequest.elapsedSec + "s)";
+        topStatus.textContent = "正在出图 " + conc.activeImages + " 张 (" + conc.elapsedSec + "s)";
       } else if (fl.signedIn && fl.inProject && !/\/about\b/i.test(fl.url || "")) {
         topDot.className = "dot ok";
         topStatus.textContent = "就绪 · 待命中";
@@ -547,7 +756,8 @@
         document.getElementById("cfgQuality").value = cfg.defaultDownloadQuality || "upscaled";
         document.getElementById("cfgPauseMin").value = cfg.pauseMinSeconds ?? 5;
         document.getElementById("cfgPauseMax").value = cfg.pauseMaxSeconds ?? 15;
-        document.getElementById("cfgProject").value = cfg.flowProjectName || "FlowBridgeNB3";
+        document.getElementById("cfgCloseAction").value = cfg.closeAction || "ask";
+        document.getElementById("cfgEnforce4").checked = cfg.enforceMaxConcurrency !== false;
         document.getElementById("cfgAutostart").checked = Boolean(s.autostart?.enabled);
         document.getElementById("cfgCloseBrowser").checked = Boolean(cfg.closeBrowserOnExit);
 
@@ -560,7 +770,7 @@
         for (const b of s.browsers || []) {
           const opt = document.createElement("option");
           opt.value = b.path;
-          opt.textContent = b.name + " (" + b.path + ")";
+          opt.textContent = b.name;
           sel.appendChild(opt);
         }
         sel.value = cfg.customBrowserPath || "";
@@ -570,17 +780,17 @@
       document.getElementById("lastRefreshText").textContent = "更新于 " + new Date().toLocaleTimeString();
     }
 
-    async function refreshState(checkFlow = false) {
+    async function refreshState(probe = false) {
       try {
-        const s = await api("/api/panel/state" + (checkFlow ? "?probe=1" : ""));
+        const s = await api("/api/panel/state" + (probe ? "?probe=1" : ""));
         applyState(s);
-      } catch (e) {
+      } catch {
         document.getElementById("topDot").className = "dot err";
         document.getElementById("topStatus").textContent = "网关已断开";
       }
     }
 
-    for (const id of ["cfgQuality", "cfgBrowser", "cfgPauseMin", "cfgPauseMax", "cfgProject", "cfgCloseBrowser"]) {
+    for (const id of ["cfgQuality", "cfgBrowser", "cfgPauseMin", "cfgPauseMax", "cfgCloseAction", "cfgEnforce4", "cfgCloseBrowser"]) {
       document.getElementById(id).addEventListener("change", () => { dirtyForm = true; });
     }
 
@@ -602,7 +812,8 @@
           customBrowserPath: document.getElementById("cfgBrowser").value,
           pauseMinSeconds: Number(document.getElementById("cfgPauseMin").value),
           pauseMaxSeconds: Number(document.getElementById("cfgPauseMax").value),
-          flowProjectName: document.getElementById("cfgProject").value,
+          closeAction: document.getElementById("cfgCloseAction").value,
+          enforceMaxConcurrency: document.getElementById("cfgEnforce4").checked,
           closeBrowserOnExit: document.getElementById("cfgCloseBrowser").checked,
         });
         dirtyForm = false;
@@ -636,11 +847,7 @@
     });
 
     document.getElementById("btnOpenOutput").addEventListener("click", async () => {
-      try {
-        await api("/api/panel/open-output", "POST", {});
-      } catch (e) {
-        showToast("打开目录失败: " + e.message);
-      }
+      try { await api("/api/panel/open-output", "POST", {}); } catch (e) { showToast("打开失败: " + e.message); }
     });
 
     document.getElementById("btnRefresh").addEventListener("click", () => {
@@ -652,25 +859,22 @@
     document.getElementById("btnCleanRefs").addEventListener("click", async () => {
       try {
         const r = await api("/api/panel/clean-refs", "POST", {});
-        showToast("已清理 " + (r.removed || 0) + " 个临时参考图文件");
+        showToast("已清理 " + (r.removed || 0) + " 个临时参考图");
       } catch (e) {
         showToast("清理失败: " + e.message);
       }
     });
 
+    document.getElementById("btnHide").addEventListener("click", async () => {
+      try { await api("/api/panel/hide", "POST", {}); } catch {}
+    });
+
     document.getElementById("btnShutdown").addEventListener("click", async () => {
-      if (!confirm("确定要彻底退出 FlowBridge 并关闭 8787 / 8788 本地监听服务吗？")) return;
-      try {
-        await api("/api/panel/shutdown", "POST", {});
-        showToast("正在彻底关闭所有后台进程...");
-        setTimeout(() => window.close(), 800);
-      } catch (e) {
-        showToast("退出指令已发送");
-      }
+      try { await api("/api/panel/shutdown", "POST", {}); } catch {}
     });
 
     refreshState(true);
-    setInterval(() => refreshState(false), 3000);
+    setInterval(() => refreshState(false), 2500);
   </script>
 </body>
 </html>

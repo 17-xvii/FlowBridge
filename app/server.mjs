@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -28,9 +28,11 @@ import { getAutostartStatus, setAutostart } from "./autostart.mjs";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
+const FAVICON_ICO_PATH = join(APP_ROOT, "tray", "app.ico");
 const TOKEN_FILE = join(FLOW_HOME, "token");
 const REF_DIR = join(FLOW_HOME, "bridge-refs");
 const SERVED_FILES = new Map();
+const MAX_FLOW_CONCURRENCY = 4;
 
 mkdirSync(REF_DIR, { recursive: true });
 mkdirSync(OUTPUT_ROOT, { recursive: true });
@@ -75,15 +77,39 @@ const EXPOSED_MODELS = [
 ];
 
 let recentLogs = [];
-let activeRequest = null; // { id, startedAt, promptPreview }
 let lastFlowProbe = { checkedAt: 0, flow: {} };
+
+// ---------- 全局通用并发监控与同单合并（x2/x3/x4）状态 ----------
+// 适用于所有接入 http://127.0.0.1:8788 的生图软件、插件和脚本
+const pendingBatches = new Map(); // batchKey -> { key, prompt, refFiles, aspectRatio, downloadQuality, slots: [], totalImages, timer }
+const runningBatches = new Map(); // batchId -> { id, startedAt, variants, promptPreview }
+const concurrencyStats = {
+  mergedBatches: 0,
+  clampedCount: 0,
+  lastClampNote: "",
+};
+
+function getInFlightImageCount() {
+  let n = 0;
+  for (const b of pendingBatches.values()) n += b.totalImages;
+  for (const b of runningBatches.values()) n += b.variants;
+  return n;
+}
+
+class BridgeHttpError extends Error {
+  constructor(statusCode, message, type = "flow_bridge_error") {
+    super(message);
+    this.statusCode = statusCode;
+    this.type = type;
+  }
+}
 
 function log(level, msg, extra) {
   const ts = new Date().toLocaleTimeString("zh-CN", { hour12: false });
   const suffix = extra !== undefined ? ` ${JSON.stringify(extra)}` : "";
   const line = `[${ts}] [${level}] ${msg}${suffix}`;
   recentLogs.push(line);
-  if (recentLogs.length > 60) recentLogs = recentLogs.slice(-60);
+  if (recentLogs.length > 80) recentLogs = recentLogs.slice(-80);
   console.log(line);
   try {
     appendFileSync(LOG_PATH, `[${new Date().toISOString()}] [${level}] ${msg}${suffix}\n`, "utf8");
@@ -127,7 +153,7 @@ function readBody(req, maxBytes = 100 * 1024 * 1024) {
     req.on("data", (chunk) => {
       total += chunk.length;
       if (total > maxBytes) {
-        fail(new Error("Request body too large (>100MB)"));
+        fail(new BridgeHttpError(413, "请求体超过 100MB 限制"));
         req.destroy();
         return;
       }
@@ -227,12 +253,13 @@ function parseAspectRatio(input, fallbackWidth, fallbackHeight) {
 function resolveDownloadQuality(imageSize, qualityHint) {
   const s = String(imageSize || qualityHint || "").toUpperCase();
   if (s === "1K" || s === "ORIGINAL" || s === "STANDARD" || s === "LOW") return "original";
-  if (s === "2K" || s === "4K" || s === "8K" || s === "HD" || s === "HIGH" || s === "UPSCALED") return "upscaled";
-  return config.defaultDownloadQuality === "original" ? "original" : "upscaled";
+  if (s === "8K" || s === "UPSCALED_8K") return "upscaled_8k";
+  if (s === "4K" || s === "UPSCALED_4K") return "upscaled_4k";
+  if (s === "2K" || s === "HD" || s === "HIGH" || s === "UPSCALED") return "upscaled";
+  return config.defaultDownloadQuality || "upscaled";
 }
 
 function sanitizeFlowPrompt(raw) {
-  // 完整保留半角 @ 等全部提示词字符，仅将多行换行合并为单行空格
   return String(raw || "")
     .replace(/\r\n?/g, "\n")
     .replace(/\s*\n+\s*/g, " ")
@@ -267,6 +294,7 @@ async function saveRefImageFromData(base64OrUrl, mimeHint) {
     const cleaned = base64OrUrl.replace(/^data:[^;]+;base64,/i, "").replace(/\s+/g, "");
     buf = Buffer.from(cleaned, "base64");
   }
+  const hash = createHash("sha256").update(buf).digest("hex").slice(0, 16);
   const meta = inspectImageBuffer(buf);
   const ext =
     meta.ext ||
@@ -275,9 +303,9 @@ async function saveRefImageFromData(base64OrUrl, mimeHint) {
       : mimeHint?.includes("webp")
         ? ".webp"
         : ".png");
-  const filePath = join(REF_DIR, `ref-${Date.now()}-${randomBytes(4).toString("hex")}${ext}`);
-  writeFileSync(filePath, buf);
-  return { filePath, ...meta };
+  const filePath = join(REF_DIR, `ref-${hash}${ext}`);
+  if (!existsSync(filePath)) writeFileSync(filePath, buf);
+  return { filePath, hash, ...meta };
 }
 
 function parseMultipart(bodyBuf, contentType) {
@@ -378,7 +406,9 @@ async function bringFlowBrowserToFront() {
   if (await isCdpAlive()) {
     try {
       const list = await (await fetch(`${CDP_BASE}/json/list`, { signal: AbortSignal.timeout(3000) })).json();
-      const page = list.find((t) => t.type === "page" && /flow\.google\.com|labs\.google/i.test(t.url)) || list.find((t) => t.type === "page");
+      const page =
+        list.find((t) => t.type === "page" && /flow\.google\.com|labs\.google/i.test(t.url)) ||
+        list.find((t) => t.type === "page");
       if (page?.webSocketDebuggerUrl) {
         const ws = new WebSocket(page.webSocketDebuggerUrl);
         await new Promise((ok, fail) => {
@@ -408,7 +438,7 @@ async function bringFlowBrowserToFront() {
         return { mode: "focused", url: page.url };
       }
     } catch {
-      // 回退到 login.js
+      // fallback
     }
   }
   const browser = resolveBestBrowser(config.customBrowserPath);
@@ -417,11 +447,7 @@ async function bringFlowBrowserToFront() {
   await new Promise((ok, fail) => {
     const child = spawn(process.execPath, [loginScript], {
       windowsHide: true,
-      env: {
-        ...process.env,
-        FLOW_MCP_CHROME: browser.path,
-        FLOW_MCP_CDP_PORT: String(CDP_PORT),
-      },
+      env: { ...process.env, FLOW_MCP_CHROME: browser.path, FLOW_MCP_CDP_PORT: String(CDP_PORT) },
     });
     let stderr = "";
     child.stderr.on("data", (d) => (stderr += d.toString()));
@@ -432,14 +458,11 @@ async function bringFlowBrowserToFront() {
 }
 
 async function probeFlowQuick(force = false) {
-  if (!force && Date.now() - lastFlowProbe.checkedAt < 8000) {
-    return lastFlowProbe.flow;
-  }
+  if (!force && Date.now() - lastFlowProbe.checkedAt < 8000) return lastFlowProbe.flow;
   if (!(await isFlowMcpAlive())) {
     lastFlowProbe = { checkedAt: Date.now(), flow: {} };
     return {};
   }
-  // 轻量读取 CDP 目标 URL（绝不干扰正在跑图的 Playwright 操作）
   if (!(await isCdpAlive())) {
     lastFlowProbe = { checkedAt: Date.now(), flow: { signedIn: false, inProject: false, url: "" } };
     return lastFlowProbe.flow;
@@ -460,12 +483,14 @@ async function probeFlowQuick(force = false) {
 }
 
 async function ensureFlowSignedInAndProject() {
+  // 当已有批次在跑图时跳过 DOM 检查，避免多并发抢占浏览器焦点
+  if (runningBatches.size > 0) return;
   const st = await callFlowApi("status", { detailed: false });
   const flow = st?.flow || {};
   const url = String(flow.url || "");
   if (!flow.signedIn || /\/about\b/i.test(url) || /accounts\.google\.com/i.test(url)) {
     throw new Error(
-      "独立 Flow 浏览器尚未登录：请点托盘图标打开控制面板，点击「打开 Flow 浏览器 / 去登录」完成一次 Google 登录并进入项目。",
+      "独立 Flow 浏览器尚未登录：请打开 FlowBridge 面板，点击「打开 Flow 浏览器 / 去登录」完成 Google 登录并进入项目。",
     );
   }
   if (!flow.inProject) {
@@ -474,38 +499,38 @@ async function ensureFlowSignedInAndProject() {
   }
 }
 
-async function generateViaFlow({ prompt, refFiles = [], aspectRatio, downloadQuality, variants = 1 }) {
+async function executeFlowBatch({ prompt, refFiles = [], aspectRatio, downloadQuality, variants = 1 }) {
   cleanupOldRefs(false);
   await ensureFlowSignedInAndProject();
 
-  const cleanPrompt = sanitizeFlowPrompt(prompt);
-  if (!cleanPrompt) throw new Error("Prompt 不能为空。");
-
+  const safeVariants = Math.max(1, Math.min(MAX_FLOW_CONCURRENCY, variants));
   const refs = refFiles.slice(0, 3);
   if (refFiles.length > 3) {
-    log("WARN", `收到 ${refFiles.length} 张参考图，flow-mcp 最多支持 3 张，已保留前 3 张`);
+    log("WARN", `收到 ${refFiles.length} 张参考图，Flow 最多支持 3 张，已保留前 3 张`);
   }
 
   const scene = {
     type: "image",
-    prompt: cleanPrompt,
+    prompt,
     max_credits: 0,
     retries: 1,
     download_quality: downloadQuality || config.defaultDownloadQuality || "upscaled",
   };
   if (aspectRatio) scene.aspect_ratio = aspectRatio;
   if (refs.length > 0) scene.reference_images = refs;
-  if (variants > 1) scene.variants = Math.min(4, Math.max(1, variants));
+  if (safeVariants > 1) scene.variants = safeVariants;
 
-  const reqTag = randomBytes(3).toString("hex");
+  const batchId = randomBytes(3).toString("hex");
   const startMs = Date.now();
-  activeRequest = { id: reqTag, startedAt: startMs, promptPreview: cleanPrompt.slice(0, 60) };
+  runningBatches.set(batchId, { id: batchId, startedAt: startMs, variants: safeVariants, promptPreview: prompt.slice(0, 60) });
 
-  log("INFO", "提交 Flow NB3 任务", {
+  log("INFO", `提交 Flow NB3 任务 (x${safeVariants})`, {
+    batchId,
+    variants: safeVariants,
     aspect_ratio: scene.aspect_ratio || "auto",
     download_quality: scene.download_quality,
     refCount: refs.length,
-    promptLen: cleanPrompt.length,
+    promptLen: prompt.length,
   });
 
   try {
@@ -516,8 +541,11 @@ async function generateViaFlow({ prompt, refFiles = [], aspectRatio, downloadQua
     const jobId = queued?.jobs?.[0]?.id;
     if (!jobId) throw new Error(`flow-mcp 未返回有效 job id: ${JSON.stringify(queued)}`);
 
-    const maxMs = Math.max(60, Number(config.waitTimeoutSeconds ?? 300)) * 1000;
-    while (Date.now() - startMs < maxMs) {
+    // 按当前在途队列深度自动放宽等待超时，避免排队请求被网关提前掐断
+    const baseSec = Math.max(120, Number(config.waitTimeoutSeconds ?? 360));
+    const dynamicMaxMs = (baseSec + Math.max(0, runningBatches.size - 1) * 150 + safeVariants * 45) * 1000;
+
+    while (Date.now() - startMs < dynamicMaxMs) {
       const res = await callFlowApi("wait", { job_ids: [jobId], timeout_seconds: 30 });
       const job = res?.jobs?.[0];
       if (!job) throw new Error(`任务 ${jobId} 丢失`);
@@ -538,7 +566,8 @@ async function generateViaFlow({ prompt, refFiles = [], aspectRatio, downloadQua
             base64: buf.toString("base64"),
           };
         });
-        log("INFO", "Flow NB3 出图成功", {
+        log("INFO", `Flow NB3 出图成功 (x${images.length})`, {
+          batchId,
           elapsedSec: Math.round((Date.now() - startMs) / 1000),
           outputs: images.map((i) => ({ file: basename(i.filePath), size: `${i.width}x${i.height}` })),
         });
@@ -548,10 +577,141 @@ async function generateViaFlow({ prompt, refFiles = [], aspectRatio, downloadQua
         throw new Error(job.error || `Flow 任务失败（status=${job.status}）`);
       }
     }
-    throw new Error(`等待 Flow 出图超时（超过 ${Math.round(maxMs / 1000)} 秒）`);
+    throw new Error(`等待 Flow 出图超时（超过 ${Math.round(dynamicMaxMs / 1000)} 秒）`);
   } finally {
-    if (activeRequest?.id === reqTag) activeRequest = null;
+    runningBatches.delete(batchId);
   }
+}
+
+/**
+ * 通用智能并发调度器（对所有接入 127.0.0.1:8788 的软件与插件生效）：
+ * 1. 单次请求带 n>=5 / candidateCount>=5 -> 自动压成 4 张
+ * 2. 短窗口（默认 1.4s）内同图+同提示词并发 2~4 张 -> 自动合并为 1 次 Flow x2/x3/x4 提速
+ * 3. 同批或全局活跃并发 >= 5 张（开启 enforceMaxConcurrency 时）-> 自动压至 4 张，超出拦截并给清晰中文提示
+ */
+function generateViaFlow({ prompt, refEntries = [], aspectRatio, downloadQuality, variants = 1 }) {
+  config = loadConfig();
+  const cleanPrompt = sanitizeFlowPrompt(prompt);
+  if (!cleanPrompt) return Promise.reject(new BridgeHttpError(400, "Prompt 不能为空。"));
+
+  let reqCount = Math.max(1, Number(variants || 1));
+  if (reqCount > MAX_FLOW_CONCURRENCY) {
+    concurrencyStats.clampedCount += reqCount - MAX_FLOW_CONCURRENCY;
+    concurrencyStats.lastClampNote = `单次请求要求 ${reqCount} 张，已自动压成 ${MAX_FLOW_CONCURRENCY} 张`;
+    log("WARN", concurrencyStats.lastClampNote);
+    reqCount = MAX_FLOW_CONCURRENCY;
+  }
+
+  const refFiles = refEntries.slice(0, 3).map((r) => r.filePath);
+  const refHashes = refEntries.slice(0, 3).map((r) => r.hash || basename(r.filePath));
+  const resolvedQuality = downloadQuality || config.defaultDownloadQuality || "upscaled";
+  const batchKey = createHash("sha256")
+    .update(JSON.stringify({ cleanPrompt, refHashes, aspectRatio: aspectRatio || "", resolvedQuality }))
+    .digest("hex")
+    .slice(0, 16);
+
+  const enforce = config.enforceMaxConcurrency !== false;
+
+  // 情况 1：已存在同图+同提示词的聚合窗口 -> 合并进同一个 x2/x3/x4 批次
+  const existing = pendingBatches.get(batchKey);
+  if (existing) {
+    const remainingInBatch = MAX_FLOW_CONCURRENCY - existing.totalImages;
+    if (remainingInBatch <= 0) {
+      if (enforce) {
+        concurrencyStats.clampedCount += reqCount;
+        concurrencyStats.lastClampNote = `检测到同图并发 ≥ 5 张，已自动压至最多 ${MAX_FLOW_CONCURRENCY} 张（超出请求已拦截）`;
+        log("WARN", concurrencyStats.lastClampNote, { batchKey });
+        return Promise.reject(
+          new BridgeHttpError(
+            429,
+            `受 Google Flow 限制最多并发 ${MAX_FLOW_CONCURRENCY} 张：本次同图并发已自动合并并压至 ${MAX_FLOW_CONCURRENCY} 张生成，超出的第 ${existing.totalImages + 1} 张已自动拦截。`,
+            "flow_concurrency_clamped",
+          ),
+        );
+      }
+      // 未开启强制压限时，作为新独立批次排队
+    } else {
+      const granted = Math.min(reqCount, remainingInBatch);
+      if (granted < reqCount) {
+        concurrencyStats.clampedCount += reqCount - granted;
+        concurrencyStats.lastClampNote = `同批合并后超出 4 张上限，已自动压成 ${MAX_FLOW_CONCURRENCY} 张`;
+        log("WARN", concurrencyStats.lastClampNote, { batchKey });
+      }
+      return new Promise((resolve, reject) => {
+        existing.slots.push({ count: granted, resolve, reject });
+        existing.totalImages += granted;
+        log("INFO", `同图并发已自动合并为 x${existing.totalImages} 并行生成`, { batchKey, slots: existing.slots.length });
+      });
+    }
+  }
+
+  // 情况 2：跨批次全局活跃并发数检测（例如一次同时发来 5 张及以上不同照片）
+  const currentInFlight = getInFlightImageCount();
+  if (enforce && currentInFlight >= MAX_FLOW_CONCURRENCY) {
+    concurrencyStats.clampedCount += reqCount;
+    concurrencyStats.lastClampNote = `检测到全局并发达 ${currentInFlight + reqCount} 张（超过 4 张上限），已自动压至 ${MAX_FLOW_CONCURRENCY} 张并拦截超出请求`;
+    log("WARN", concurrencyStats.lastClampNote);
+    return Promise.reject(
+      new BridgeHttpError(
+        429,
+        `受 Google Flow 限制当前最多并发 ${MAX_FLOW_CONCURRENCY} 张（已有 ${currentInFlight} 张正在生成），超出的请求已自动拦截压限。请等待当前批次完成后再发。`,
+        "flow_concurrency_clamped",
+      ),
+    );
+  }
+
+  const allowedFirst = enforce ? Math.min(reqCount, Math.max(1, MAX_FLOW_CONCURRENCY - currentInFlight)) : reqCount;
+  if (allowedFirst < reqCount) {
+    concurrencyStats.clampedCount += reqCount - allowedFirst;
+    concurrencyStats.lastClampNote = `剩余并发槽位不足，已自动将本次请求压成 ${allowedFirst} 张`;
+    log("WARN", concurrencyStats.lastClampNote);
+  }
+
+  return new Promise((resolve, reject) => {
+    const batch = {
+      key: batchKey,
+      prompt: cleanPrompt,
+      refFiles,
+      aspectRatio,
+      downloadQuality: resolvedQuality,
+      slots: [{ count: allowedFirst, resolve, reject }],
+      totalImages: allowedFirst,
+      timer: null,
+    };
+    pendingBatches.set(batchKey, batch);
+
+    const windowMs = Math.max(200, Math.min(5000, Number(config.coalesceWindowMs ?? 1400)));
+    batch.timer = setTimeout(async () => {
+      pendingBatches.delete(batchKey);
+      if (batch.slots.length > 1) {
+        concurrencyStats.mergedBatches += 1;
+      }
+      try {
+        const imgs = await executeFlowBatch({
+          prompt: batch.prompt,
+          refFiles: batch.refFiles,
+          aspectRatio: batch.aspectRatio,
+          downloadQuality: batch.downloadQuality,
+          variants: batch.totalImages,
+        });
+        let cursor = 0;
+        for (const slot of batch.slots) {
+          const slice = imgs.slice(cursor, cursor + slot.count);
+          cursor += slot.count;
+          if (slice.length > 0) {
+            slot.resolve(slice);
+          } else if (imgs.length > 0) {
+            // 若 Flow 某一张安全拦截少吐了一张，兜底复用已有图避免客户端报错崩溃
+            slot.resolve([imgs[imgs.length - 1]]);
+          } else {
+            slot.reject(new Error("Flow 未返回任何可用图片"));
+          }
+        }
+      } catch (err) {
+        for (const slot of batch.slots) slot.reject(err);
+      }
+    }, windowMs);
+  });
 }
 
 // ---------- Gemini & OpenAI 协议处理 ----------
@@ -592,7 +752,7 @@ async function handleGeminiGenerate(req, res, pathname, bodyObj, isStream) {
 
   const images = await generateViaFlow({
     prompt,
-    refFiles: savedRefs.map((r) => r.filePath),
+    refEntries: savedRefs,
     aspectRatio,
     downloadQuality,
     variants: Number(genCfg?.candidateCount || 1),
@@ -631,7 +791,7 @@ async function handleGeminiGenerate(req, res, pathname, bodyObj, isStream) {
 
 async function handleOpenAiImagesGenerate(req, res, bodyObj) {
   const prompt = String(bodyObj?.prompt || "").trim();
-  const n = Math.min(4, Math.max(1, Number(bodyObj?.n || 1)));
+  const n = Math.max(1, Number(bodyObj?.n || 1));
   const responseFormat = String(bodyObj?.response_format || "b64_json").toLowerCase();
   const savedRefs = [];
   for (const item of [].concat(bodyObj?.image || [], bodyObj?.images || [], bodyObj?.reference_images || []).slice(0, 3)) {
@@ -641,7 +801,7 @@ async function handleOpenAiImagesGenerate(req, res, bodyObj) {
   const downloadQuality = resolveDownloadQuality(bodyObj?.image_size || bodyObj?.quality);
   const images = await generateViaFlow({
     prompt,
-    refFiles: savedRefs.map((r) => r.filePath),
+    refEntries: savedRefs,
     aspectRatio,
     downloadQuality,
     variants: n,
@@ -663,17 +823,18 @@ async function handleOpenAiImagesEdit(req, res, rawBuf, contentType) {
   const savedRefs = [];
   for (const f of files) {
     if (f.field === "mask" || savedRefs.length >= 3) continue;
+    const hash = createHash("sha256").update(f.data).digest("hex").slice(0, 16);
     const meta = inspectImageBuffer(f.data);
-    const filePath = join(REF_DIR, `edit-${Date.now()}-${randomBytes(4).toString("hex")}${meta.ext}`);
-    writeFileSync(filePath, f.data);
-    savedRefs.push({ filePath, ...meta });
+    const filePath = join(REF_DIR, `edit-${hash}${meta.ext}`);
+    if (!existsSync(filePath)) writeFileSync(filePath, f.data);
+    savedRefs.push({ filePath, hash, ...meta });
   }
   const images = await generateViaFlow({
     prompt: String(fields.prompt || "").trim() || "Edit and refine the image naturally.",
-    refFiles: savedRefs.map((r) => r.filePath),
+    refEntries: savedRefs,
     aspectRatio: parseAspectRatio(fields.size || fields.aspect_ratio, savedRefs[0]?.width, savedRefs[0]?.height),
     downloadQuality: resolveDownloadQuality(fields.quality || fields.image_size),
-    variants: Math.min(4, Math.max(1, Number(fields.n || 1))),
+    variants: Math.max(1, Number(fields.n || 1)),
   });
   const baseUrl = `http://${req.headers.host || `${HOST}:${PORT}`}`;
   const responseFormat = String(fields.response_format || "b64_json").toLowerCase();
@@ -706,14 +867,14 @@ async function handleOpenAiChatCompletions(req, res, bodyObj) {
   for (const u of rawImages.slice(0, 3)) savedRefs.push(await saveRefImageFromData(u));
   const images = await generateViaFlow({
     prompt: textParts.join("\n").trim() || "Refine the reference image naturally.",
-    refFiles: savedRefs.map((r) => r.filePath),
+    refEntries: savedRefs,
     aspectRatio: parseAspectRatio(
       bodyObj?.aspect_ratio || bodyObj?.size || bodyObj?.extra_body?.aspect_ratio,
       savedRefs[0]?.width,
       savedRefs[0]?.height,
     ),
     downloadQuality: resolveDownloadQuality(bodyObj?.image_size || bodyObj?.quality),
-    variants: 1,
+    variants: Math.max(1, Number(bodyObj?.n || 1)),
   });
   const img = images[0];
   const content = `![image](data:${img.mimeType};base64,${img.base64})`;
@@ -722,8 +883,12 @@ async function handleOpenAiChatCompletions(req, res, bodyObj) {
   if (isStream) {
     setCors(res);
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" });
-    res.write(`data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model, choices: [{ index: 0, delta: { role: "assistant", content }, finish_reason: null }] })}\n\n`);
-    res.write(`data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`);
+    res.write(
+      `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model, choices: [{ index: 0, delta: { role: "assistant", content }, finish_reason: null }] })}\n\n`,
+    );
+    res.write(
+      `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n`,
+    );
     res.write("data: [DONE]\n\n");
     res.end();
     return;
@@ -753,12 +918,25 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // 面板轮询日志静默，不刷屏
-  if (!pathname.startsWith("/api/panel/state")) {
+  if (!pathname.startsWith("/api/panel/state") && pathname !== "/favicon.ico") {
     log("REQ", `[${reqId}] ${req.method} ${cleanPath}`);
   }
 
   try {
+    // 0. 图标（防浏览器回退到灰地球）
+    if (req.method === "GET" && pathname === "/favicon.ico") {
+      if (existsSync(FAVICON_ICO_PATH)) {
+        const ico = readFileSync(FAVICON_ICO_PATH);
+        setCors(res);
+        res.writeHead(200, { "Content-Type": "image/x-icon", "Content-Length": ico.length });
+        res.end(ico);
+        return;
+      }
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
     // 1. 中文控制面板 UI
     if (req.method === "GET" && (pathname === "/" || pathname === "/ui")) {
       setCors(res);
@@ -772,9 +950,12 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true,
         service: "flow-bridge",
+        version: "1.1.0",
         flowMcpAlive: await isFlowMcpAlive(),
         flowProject: config.flowProjectName,
         defaultDownloadQuality: config.defaultDownloadQuality,
+        maxConcurrency: MAX_FLOW_CONCURRENCY,
+        inFlightImages: getInFlightImageCount(),
       });
     }
 
@@ -783,7 +964,10 @@ const server = createServer(async (req, res) => {
       config = loadConfig();
       const forceProbe = url.searchParams.get("probe") === "1";
       const [flowMcpAlive, flow] = await Promise.all([isFlowMcpAlive(), probeFlowQuick(forceProbe)]);
+      const running = [...runningBatches.values()];
+      const earliest = running.length ? Math.min(...running.map((b) => b.startedAt)) : null;
       return sendJson(res, 200, {
+        version: "1.1.0",
         config,
         flowMcpAlive,
         flow,
@@ -792,13 +976,16 @@ const server = createServer(async (req, res) => {
         autostart: getAutostartStatus(),
         outputRoot: OUTPUT_ROOT,
         appRoot: APP_ROOT,
-        activeRequest: activeRequest
-          ? {
-              id: activeRequest.id,
-              elapsedSec: Math.round((Date.now() - activeRequest.startedAt) / 1000),
-              promptPreview: activeRequest.promptPreview,
-            }
-          : null,
+        concurrency: {
+          maxConcurrency: MAX_FLOW_CONCURRENCY,
+          activeImages: getInFlightImageCount(),
+          runningBatches: running.length,
+          pendingBatches: pendingBatches.size,
+          mergedBatches: concurrencyStats.mergedBatches,
+          clampedCount: concurrencyStats.clampedCount,
+          lastClampNote: concurrencyStats.lastClampNote,
+          elapsedSec: earliest ? Math.round((Date.now() - earliest) / 1000) : 0,
+        },
         recentLogs: recentLogs.slice(-30),
       });
     }
@@ -806,10 +993,10 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && pathname === "/api/panel/config") {
       const patch = JSON.parse((await readBody(req, 64 * 1024)).toString("utf8") || "{}");
       config = saveConfig(patch);
-      log("INFO", "已更新网关设置", {
+      log("INFO", "已保存设置", {
         quality: config.defaultDownloadQuality,
-        pause: `${config.pauseMinSeconds}-${config.pauseMaxSeconds}s`,
-        closeBrowserOnExit: config.closeBrowserOnExit,
+        enforceMaxConcurrency: config.enforceMaxConcurrency,
+        closeAction: config.closeAction,
       });
       return sendJson(res, 200, { ok: true, config });
     }
@@ -817,7 +1004,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && pathname === "/api/panel/autostart") {
       const body = JSON.parse((await readBody(req, 16 * 1024)).toString("utf8") || "{}");
       const autostart = setAutostart(Boolean(body.enabled));
-      log("INFO", autostart.enabled ? "已开启开机自动启动" : "已关闭开机自动启动");
+      log("INFO", autostart.enabled ? "已开启开机自动静默启动" : "已关闭开机自动静默启动");
       return sendJson(res, 200, { ok: true, autostart });
     }
 
@@ -843,14 +1030,19 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "POST" && pathname === "/api/panel/clean-refs") {
       const removed = cleanupOldRefs(true);
-      log("INFO", `手动清理临时参考图 ${removed} 个`);
+      log("INFO", `清理临时参考图 ${removed} 个`);
       return sendJson(res, 200, { ok: true, removed });
     }
 
-    if (req.method === "POST" && pathname === "/api/panel/shutdown") {
-      log("INFO", "收到界面彻底退出指令，通知托盘宿主执行全量清理...");
+    if (req.method === "POST" && pathname === "/api/panel/hide") {
       sendJson(res, 200, { ok: true });
-      // 通知托盘宿主（读取 stdout 标记）立即执行完整进程树销毁
+      process.stdout.write("@@FLOWBRIDGE_HIDE@@\n");
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/shutdown") {
+      log("INFO", "收到彻底退出指令，通知托盘宿主释放全部端口与子进程...");
+      sendJson(res, 200, { ok: true });
       process.stdout.write("@@FLOWBRIDGE_SHUTDOWN@@\n");
       setTimeout(() => process.exit(0), 600);
       return;
@@ -909,7 +1101,7 @@ const server = createServer(async (req, res) => {
       return await handleGeminiGenerate(req, res, pathname, bodyObj, pathname.endsWith(":streamGenerateContent"));
     }
 
-    // 7. OpenAI Images Generations / Edits / Chat Completions
+    // 7. OpenAI Images / Edits / Chat Completions
     if (req.method === "POST" && (pathname === "/v1/images/generations" || pathname === "/images/generations")) {
       const bodyObj = JSON.parse((await readBody(req)).toString("utf8") || "{}");
       return await handleOpenAiImagesGenerate(req, res, bodyObj);
@@ -927,21 +1119,24 @@ const server = createServer(async (req, res) => {
     log("WARN", `[${reqId}] 未匹配路径`, { method: req.method, path: cleanPath, bodyPreview: rawFallback });
     return sendJson(res, 404, { error: { message: `FlowBridge 未匹配该路径: ${req.method} ${pathname}`, type: "not_found" } });
   } catch (err) {
+    const status = err instanceof BridgeHttpError ? err.statusCode : 500;
     const message = stripAnsi(err instanceof Error ? err.message : String(err));
-    log("ERR", `[${reqId}] 处理失败`, { path: cleanPath, error: message });
-    return sendJson(res, 500, { error: { code: 500, message, status: "INTERNAL", type: "flow_bridge_error" } });
+    const type = err instanceof BridgeHttpError ? err.type : "flow_bridge_error";
+    log(status === 429 ? "WARN" : "ERR", `[${reqId}] 处理失败 (${status})`, { path: cleanPath, error: message });
+    return sendJson(res, status, { error: { code: status, message, status: status === 429 ? "RESOURCE_EXHAUSTED" : "INTERNAL", type } });
   }
 });
 
-server.requestTimeout = 600_000;
+server.requestTimeout = 900_000;
 server.headersTimeout = 60_000;
-server.keepAliveTimeout = 600_000;
+server.keepAliveTimeout = 900_000;
 
 server.listen(PORT, HOST, () => {
-  log("INFO", "FlowBridge 网关已启动", {
+  log("INFO", "FlowBridge v1.1.0 网关已启动", {
     panel: `http://${HOST}:${PORT}/`,
     flowMcp: FLOW_BASE,
     quality: config.defaultDownloadQuality,
+    maxConcurrency: MAX_FLOW_CONCURRENCY,
   });
 });
 

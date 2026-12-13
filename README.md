@@ -8,7 +8,10 @@
 
 ## 核心特性
 
-- **零黑框 Windows 系统托盘常驻**：原生 `.NET` 托盘宿主（`FlowBridge.exe`，约 22 KB），关闭控制面板后静默常驻右下角；内置 Windows **Job Object** 进程组管理，点 **「彻底退出」** 自动连根清理 `8787` / `8788` 全部子进程与监听端口，不留僵尸进程。
+- **原生深色 WebView2 桌面窗口 + 系统托盘常驻**：原生 `.NET` + WebView2 窗口（`FlowBridge.exe`，约 29 KB），支持 Windows 沉浸式深色标题栏、任务栏高清 `FB` 图标、极细暗色胶囊滚动条；点右上角 `×` 弹出 **A. 彻底退出软件 / B. 隐藏到托盘** 二选一弹窗；内置 Windows **Job Object** 进程组管理，彻底退出时自动连根清理 `8787` / `8788` 全部子进程与端口，不留僵尸进程。
+- **全软件通用的 4 并发监听与 x4 自动合并**：在本地 HTTP 网关层实时监控并发（对修图轮椅、PS 插件、Cherry Studio、ChatBox 及所有接入 `127.0.0.1:8788` 的客户端通用）：
+  - 短窗口（1.4s）内同图同提示词连发 2～4 张，自动合并成 **1 次 Flow `x2/x3/x4` 并行出图**，提速 3～4 倍且只传一次参考图；
+  - 检测到单次 `n ≥ 5` 或同时涌入 **≥ 5 张并发**，自动压成最多 **4 张**并拦截超出请求。
 - **双协议全兼容（通用适配各类客户端）**：
   - **Gemini 原生格式**：`POST /v1beta/models/:model:generateContent` & `:streamGenerateContent`（支持多张参考图垫图 / 修图、`aspectRatio`、`imageSize`）
   - **OpenAI 兼容格式**：`POST /v1/images/generations`、`POST /v1/images/edits`、`POST /v1/chat/completions`（含流式 SSE）、`GET /v1/models`、`GET /v1beta/models` 及常见中转站余额探活接口
@@ -48,7 +51,7 @@ Google Flow (https://flow.google.com/?hl=en · Nano Banana 3 · 0 积分)
 
 > **无需安装 Node.js、Git 或任何开发环境**，仅需 Windows 10/11 以及已安装的 Chrome / Edge / Brave 浏览器。
 
-1. 前往本仓库 **[Releases](https://github.com/arr1chino/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.0.0-win-portable.zip`。
+1. 前往本仓库 **[Releases](https://github.com/arr1chino/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.1.0-win-portable.zip`。
 2. 解压到**非 OneDrive 同步目录**（例如 `D:\FlowBridge`）。
 3. 双击运行 **`FlowBridge.exe`**：
    - 首次运行会自动弹出独立的深色中文控制面板，右下角托盘出现 `FB` 图标。

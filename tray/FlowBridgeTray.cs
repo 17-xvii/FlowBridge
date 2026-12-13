@@ -2,22 +2,30 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.IO;
 using System.Net;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 
 namespace FlowBridgeTray
 {
-    static class NativeJob
+    static class NativeWin32
     {
         public const int JobObjectExtendedLimitInformation = 9;
         public const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
+        public const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
+        public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        public const int DWMWA_CAPTION_COLOR = 35;
+        public const int DWMWA_TEXT_COLOR = 36;
+        public static readonly IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);
+        public static readonly uint WM_SHOW_FLOWBRIDGE = RegisterWindowMessage("FLOWBRIDGE_SHOW_PANEL_V1_1");
 
         [StructLayout(LayoutKind.Sequential)]
         public struct JOBOBJECT_BASIC_LIMIT_INFORMATION
@@ -67,6 +75,24 @@ namespace FlowBridgeTray
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool CloseHandle(IntPtr hObject);
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern bool SetDllDirectory(string lpPathName);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool SetProcessDPIAware();
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern uint RegisterWindowMessage(string lpString);
+
+        [DllImport("user32.dll")]
+        public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetForegroundWindow(IntPtr hWnd);
+
         public static IntPtr CreateKillOnCloseJob()
         {
             IntPtr hJob = CreateJobObject(IntPtr.Zero, null);
@@ -88,6 +114,262 @@ namespace FlowBridgeTray
             }
             return hJob;
         }
+
+        public static void ApplyDarkTitleBar(IntPtr handle)
+        {
+            try
+            {
+                int enabled = 1;
+                DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref enabled, sizeof(int));
+                DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref enabled, sizeof(int));
+                // Windows 11 精确深色标题栏背景 #0b0d13 (COLORREF = 0x00BBGGRR)
+                int captionColor = 0x00130D0B;
+                int textColor = 0x00FAF2EE;
+                DwmSetWindowAttribute(handle, DWMWA_CAPTION_COLOR, ref captionColor, sizeof(int));
+                DwmSetWindowAttribute(handle, DWMWA_TEXT_COLOR, ref textColor, sizeof(int));
+            }
+            catch { }
+        }
+    }
+
+    public enum CloseChoice { Cancel, ExitApp, HideToTray }
+
+    // 精致深色关闭确认弹窗（A. 彻底退出软件 / B. 隐藏到系统托盘）
+    public class ClosePromptDialog : Form
+    {
+        public CloseChoice Choice { get; private set; }
+        public bool RememberChoice { get { return chkRemember.Checked; } }
+        private CheckBox chkRemember;
+
+        public ClosePromptDialog(Icon appIcon)
+        {
+            Choice = CloseChoice.Cancel;
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Text = "关闭 FlowBridge";
+            Icon = appIcon;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+            ClientSize = new Size(448, 224);
+            BackColor = Color.FromArgb(15, 18, 27);
+            ForeColor = Color.FromArgb(238, 242, 250);
+            Font = new Font("Microsoft YaHei UI", 9.5f);
+
+            var lblTitle = new Label
+            {
+                Text = "点击关闭按钮时，你希望执行哪项操作？",
+                Location = new Point(22, 18),
+                Size = new Size(396, 24),
+                Font = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(238, 242, 250),
+            };
+
+            var lblSub = new Label
+            {
+                Text = "选「隐藏到托盘」后软件会继续在右下角后台运行，随时可重新打开；\n选「彻底退出」会立即关闭 8787 / 8788 本地监听与全部子进程。",
+                Location = new Point(22, 46),
+                Size = new Size(396, 38),
+                Font = new Font("Microsoft YaHei UI", 8.5f),
+                ForeColor = Color.FromArgb(154, 164, 188),
+            };
+
+            var btnHide = new Button
+            {
+                Text = "B. 隐藏到导航栏右下角托盘（推荐）",
+                Location = new Point(22, 94),
+                Size = new Size(396, 36),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(88, 118, 244),
+                ForeColor = Color.White,
+                Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+            };
+            btnHide.FlatAppearance.BorderSize = 0;
+            btnHide.Click += (s, e) => { Choice = CloseChoice.HideToTray; Close(); };
+
+            var btnExit = new Button
+            {
+                Text = "A. 彻底退出软件（关闭网关与后台服务）",
+                Location = new Point(22, 138),
+                Size = new Size(396, 34),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(52, 24, 30),
+                ForeColor = Color.FromArgb(255, 138, 145),
+                Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular),
+                Cursor = Cursors.Hand,
+            };
+            btnExit.FlatAppearance.BorderColor = Color.FromArgb(150, 62, 70);
+            btnExit.FlatAppearance.BorderSize = 1;
+            btnExit.Click += (s, e) => { Choice = CloseChoice.ExitApp; Close(); };
+
+            chkRemember = new CheckBox
+            {
+                Text = "记住本次选择，下次不再提示（可随时在面板设置里改回）",
+                Location = new Point(24, 180),
+                Size = new Size(396, 22),
+                Font = new Font("Microsoft YaHei UI", 8.5f),
+                ForeColor = Color.FromArgb(154, 164, 188),
+            };
+
+            Controls.Add(lblTitle);
+            Controls.Add(lblSub);
+            Controls.Add(btnHide);
+            Controls.Add(btnExit);
+            Controls.Add(chkRemember);
+
+            AcceptButton = btnHide;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            NativeWin32.ApplyDarkTitleBar(Handle);
+        }
+    }
+
+    // 原生深色 WebView2 主控面板窗体
+    public class MainPanelForm : Form
+    {
+        private readonly TrayAppContext owner;
+        private readonly string appRoot;
+        private readonly string panelUrl;
+        private WebView2 webView;
+        private bool webInitialized = false;
+        private bool allowRealClose = false;
+
+        public MainPanelForm(TrayAppContext ctx, string root, string url, Icon appIcon)
+        {
+            owner = ctx;
+            appRoot = root;
+            panelUrl = url;
+
+            Text = "FlowBridge · Nano Banana 3 本地网关";
+            Icon = appIcon;
+            StartPosition = FormStartPosition.CenterScreen;
+            float scale = 1.0f;
+            try
+            {
+                using (var g = CreateGraphics()) scale = Math.Max(1.0f, g.DpiX / 96.0f);
+            }
+            catch { }
+            var work = Screen.PrimaryScreen.WorkingArea;
+            int targetW = Math.Min((int)(920 * scale), (int)(work.Width * 0.90));
+            int targetH = Math.Min((int)(850 * scale), (int)(work.Height * 0.90));
+            ClientSize = new Size(targetW, targetH);
+            MinimumSize = new Size(Math.Min((int)(760 * scale), targetW), Math.Min((int)(620 * scale), targetH));
+            BackColor = Color.FromArgb(11, 13, 19);
+            ForeColor = Color.FromArgb(238, 242, 250);
+
+            webView = new WebView2
+            {
+                Dock = DockStyle.Fill,
+                DefaultBackgroundColor = Color.FromArgb(255, 11, 13, 19),
+            };
+            Controls.Add(webView);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            NativeWin32.ApplyDarkTitleBar(Handle);
+        }
+
+        protected override async void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            NativeWin32.ApplyDarkTitleBar(Handle);
+            await EnsureWebViewLoadedAsync();
+        }
+
+        public async Task EnsureWebViewLoadedAsync()
+        {
+            if (webInitialized) return;
+            webInitialized = true;
+            try
+            {
+                string userDataDir = Path.Combine(appRoot, "data", "webview2-profile");
+                Directory.CreateDirectory(userDataDir);
+                var env = await CoreWebView2Environment.CreateAsync(null, userDataDir);
+                await webView.EnsureCoreWebView2Async(env);
+                webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = true;
+                webView.CoreWebView2.Settings.AreDevToolsEnabled = true;
+                webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
+                webView.CoreWebView2.Navigate(panelUrl);
+            }
+            catch (Exception ex)
+            {
+                webInitialized = false;
+                // 若极端环境缺 WebView2 Runtime，回退默认浏览器打开不让软件卡死
+                try { Process.Start(new ProcessStartInfo(panelUrl) { UseShellExecute = true }); } catch { }
+                MessageBox.Show("内置 WebView2 视图初始化失败，已改为外部浏览器打开控制面板。\n" + ex.Message, "FlowBridge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        public void ShowAndActivate()
+        {
+            if (!Visible) Show();
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+            NativeWin32.SetForegroundWindow(Handle);
+        }
+
+        public void ForceClose()
+        {
+            allowRealClose = true;
+            try { Close(); } catch { }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == (int)NativeWin32.WM_SHOW_FLOWBRIDGE)
+            {
+                ShowAndActivate();
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (allowRealClose || e.CloseReason == CloseReason.ApplicationExitCall || e.CloseReason == CloseReason.WindowsShutDown)
+            {
+                base.OnFormClosing(e);
+                return;
+            }
+
+            // 拦截用户点击右上角 ×，按配置弹出 A/B 二选一深色弹窗
+            e.Cancel = true;
+            string action = owner.ReadCloseAction();
+
+            if (action == "hide")
+            {
+                Hide();
+                return;
+            }
+            if (action == "exit")
+            {
+                owner.ShutdownAllAndExit();
+                return;
+            }
+
+            using (var dlg = new ClosePromptDialog(Icon))
+            {
+                dlg.ShowDialog(this);
+                if (dlg.Choice == CloseChoice.HideToTray)
+                {
+                    if (dlg.RememberChoice) owner.SaveCloseActionAsync("hide");
+                    Hide();
+                    owner.ShowHiddenBalloon();
+                }
+                else if (dlg.Choice == CloseChoice.ExitApp)
+                {
+                    if (dlg.RememberChoice) owner.SaveCloseActionAsync("exit");
+                    owner.ShutdownAllAndExit();
+                }
+            }
+        }
     }
 
     public class TrayAppContext : ApplicationContext
@@ -96,9 +378,11 @@ namespace FlowBridgeTray
         private readonly string nodeExe;
         private readonly bool silentStart;
         private readonly SynchronizationContext uiCtx;
+        private readonly Icon appIcon;
 
         private NotifyIcon trayIcon;
         private ToolStripMenuItem autostartMenuItem;
+        private MainPanelForm mainForm;
         private IntPtr jobHandle = IntPtr.Zero;
         private Process daemonProc;
         private Process bridgeProc;
@@ -116,8 +400,13 @@ namespace FlowBridgeTray
             uiCtx = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
             ReadPortsFromConfig();
+            appIcon = LoadAppIcon();
             InitTrayIcon();
             StartBackendServices();
+
+            // 预创建原生深色窗口句柄（以便接收单实例唤醒广播消息，哪怕 --silent 静默启动也能响应双击唤醒！）
+            mainForm = new MainPanelForm(this, appRoot, "http://127.0.0.1:" + bridgePort + "/", appIcon);
+            var _ensureHandle = mainForm.Handle;
 
             if (!silentStart)
             {
@@ -131,10 +420,7 @@ namespace FlowBridgeTray
             }
         }
 
-        private string ConfigFilePath
-        {
-            get { return Path.Combine(appRoot, "data", "config.json"); }
-        }
+        private string ConfigFilePath { get { return Path.Combine(appRoot, "data", "config.json"); } }
 
         private string StartupLnkPath
         {
@@ -159,6 +445,23 @@ namespace FlowBridgeTray
             catch { }
         }
 
+        public string ReadCloseAction()
+        {
+            try
+            {
+                if (!File.Exists(ConfigFilePath)) return "ask";
+                string txt = File.ReadAllText(ConfigFilePath, Encoding.UTF8);
+                var m = Regex.Match(txt, "\"closeAction\"\\s*:\\s*\"(ask|hide|exit)\"", RegexOptions.IgnoreCase);
+                return m.Success ? m.Groups[1].Value.ToLowerInvariant() : "ask";
+            }
+            catch { return "ask"; }
+        }
+
+        public void SaveCloseActionAsync(string action)
+        {
+            Task.Run(() => PostLocalApi("/api/panel/config", "{\"closeAction\":\"" + action + "\"}"));
+        }
+
         private bool ShouldCloseBrowserOnExit()
         {
             try
@@ -167,10 +470,7 @@ namespace FlowBridgeTray
                 string txt = File.ReadAllText(ConfigFilePath, Encoding.UTF8);
                 return Regex.IsMatch(txt, "\"closeBrowserOnExit\"\\s*:\\s*true", RegexOptions.IgnoreCase);
             }
-            catch
-            {
-                return false;
-            }
+            catch { return false; }
         }
 
         private static bool TryExtractInt(string json, string key, out int value)
@@ -178,29 +478,6 @@ namespace FlowBridgeTray
             value = 0;
             var m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*(\\d+)");
             return m.Success && int.TryParse(m.Groups[1].Value, out value);
-        }
-
-        private static string FindChromiumBrowser(string customPath)
-        {
-            var list = new List<string>();
-            if (!string.IsNullOrWhiteSpace(customPath)) list.Add(customPath);
-            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-
-            list.Add(Path.Combine(pf, "Google", "Chrome", "Application", "chrome.exe"));
-            list.Add(Path.Combine(pf86, "Google", "Chrome", "Application", "chrome.exe"));
-            list.Add(Path.Combine(local, "Google", "Chrome", "Application", "chrome.exe"));
-            list.Add(Path.Combine(pf86, "Microsoft", "Edge", "Application", "msedge.exe"));
-            list.Add(Path.Combine(pf, "Microsoft", "Edge", "Application", "msedge.exe"));
-            list.Add(Path.Combine(pf, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"));
-            list.Add(Path.Combine(local, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"));
-
-            foreach (var p in list)
-            {
-                if (!string.IsNullOrWhiteSpace(p) && File.Exists(p)) return p;
-            }
-            return null;
         }
 
         private Icon LoadAppIcon()
@@ -211,10 +488,7 @@ namespace FlowBridgeTray
                 if (File.Exists(ico)) return new Icon(ico);
                 return Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             }
-            catch
-            {
-                return SystemIcons.Application;
-            }
+            catch { return SystemIcons.Application; }
         }
 
         private void InitTrayIcon()
@@ -232,7 +506,6 @@ namespace FlowBridgeTray
             openOutItem.Click += (s, e) => Task.Run(() => PostLocalApi("/api/panel/open-output"));
 
             autostartMenuItem = new ToolStripMenuItem("开机自动静默启动");
-            autostartMenuItem.CheckOnClick = false;
             autostartMenuItem.Click += (s, e) => ToggleAutostart();
 
             var restartItem = new ToolStripMenuItem("重启后台服务 (8787 + 8788)");
@@ -251,15 +524,12 @@ namespace FlowBridgeTray
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(exitItem);
 
-            menu.Opening += (s, e) =>
-            {
-                autostartMenuItem.Checked = File.Exists(StartupLnkPath);
-            };
+            menu.Opening += (s, e) => { autostartMenuItem.Checked = File.Exists(StartupLnkPath); };
 
             trayIcon = new NotifyIcon
             {
-                Icon = LoadAppIcon(),
-                Text = "FlowBridge · NB3 本地网关 (127.0.0.1:" + bridgePort + ")",
+                Icon = appIcon,
+                Text = "FlowBridge v1.1 · NB3 本地网关 (:" + bridgePort + ")",
                 ContextMenuStrip = menu,
                 Visible = true,
             };
@@ -268,11 +538,18 @@ namespace FlowBridgeTray
             {
                 if (e.Button == MouseButtons.Left) OpenControlPanelWindow();
             };
+        }
 
-            if (!silentStart)
+        public void ShowHiddenBalloon()
+        {
+            try
             {
-                trayIcon.ShowBalloonTip(2500, "FlowBridge 已启动", "本地网关运行于 http://127.0.0.1:" + bridgePort + "/\n左键图标打开面板，右键可彻底退出。", ToolTipIcon.Info);
+                if (trayIcon != null)
+                {
+                    trayIcon.ShowBalloonTip(2000, "FlowBridge 已隐藏到右下角托盘", "网关继续在后台运行；左键点击 FB 图标可重新打开，右键可彻底退出。", ToolTipIcon.Info);
+                }
             }
+            catch { }
         }
 
         private void ToggleAutostart()
@@ -284,7 +561,7 @@ namespace FlowBridgeTray
                 uiCtx.Post(_ =>
                 {
                     autostartMenuItem.Checked = File.Exists(StartupLnkPath);
-                    trayIcon.ShowBalloonTip(2000, "FlowBridge", autostartMenuItem.Checked ? "已开启开机自动静默启动" : "已取消开机自启", ToolTipIcon.Info);
+                    trayIcon.ShowBalloonTip(1800, "FlowBridge", autostartMenuItem.Checked ? "已开启开机自动静默启动" : "已取消开机自启", ToolTipIcon.Info);
                 }, null);
             });
         }
@@ -292,20 +569,14 @@ namespace FlowBridgeTray
         private void StartBackendServices()
         {
             ReadPortsFromConfig();
-            if (jobHandle == IntPtr.Zero)
-            {
-                jobHandle = NativeJob.CreateKillOnCloseJob();
-            }
+            if (jobHandle == IntPtr.Zero) jobHandle = NativeWin32.CreateKillOnCloseJob();
 
-            string daemonScript = Path.Combine(appRoot, "app", "flow-daemon.mjs");
-            string serverScript = Path.Combine(appRoot, "app", "server.mjs");
-
-            daemonProc = SpawnManagedNode(daemonScript, false);
-            Thread.Sleep(500);
-            bridgeProc = SpawnManagedNode(serverScript, true);
+            daemonProc = SpawnManagedNode(Path.Combine(appRoot, "app", "flow-daemon.mjs"), false);
+            Thread.Sleep(450);
+            bridgeProc = SpawnManagedNode(Path.Combine(appRoot, "app", "server.mjs"), true);
         }
 
-        private Process SpawnManagedNode(string scriptPath, bool watchShutdownSignal)
+        private Process SpawnManagedNode(string scriptPath, bool watchSignals)
         {
             var psi = new ProcessStartInfo
             {
@@ -314,30 +585,26 @@ namespace FlowBridgeTray
                 WorkingDirectory = appRoot,
                 UseShellExecute = false,
                 CreateNoWindow = true,
-                RedirectStandardOutput = watchShutdownSignal,
-                RedirectStandardError = watchShutdownSignal,
-                StandardOutputEncoding = watchShutdownSignal ? Encoding.UTF8 : null,
-                StandardErrorEncoding = watchShutdownSignal ? Encoding.UTF8 : null,
+                RedirectStandardOutput = watchSignals,
+                RedirectStandardError = watchSignals,
+                StandardOutputEncoding = watchSignals ? Encoding.UTF8 : null,
+                StandardErrorEncoding = watchSignals ? Encoding.UTF8 : null,
             };
 
             var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            if (watchShutdownSignal)
+            if (watchSignals)
             {
                 proc.OutputDataReceived += (s, e) =>
                 {
-                    if (e.Data != null && e.Data.Contains("@@FLOWBRIDGE_SHUTDOWN@@"))
-                    {
-                        uiCtx.Post(_ => ShutdownAllAndExit(), null);
-                    }
+                    if (e.Data == null) return;
+                    if (e.Data.Contains("@@FLOWBRIDGE_SHUTDOWN@@")) uiCtx.Post(_ => ShutdownAllAndExit(), null);
+                    else if (e.Data.Contains("@@FLOWBRIDGE_HIDE@@")) uiCtx.Post(_ => { if (mainForm != null) mainForm.Hide(); ShowHiddenBalloon(); }, null);
                 };
             }
 
             proc.Start();
-            if (jobHandle != IntPtr.Zero)
-            {
-                NativeJob.AssignProcessToJobObject(jobHandle, proc.Handle);
-            }
-            if (watchShutdownSignal)
+            if (jobHandle != IntPtr.Zero) NativeWin32.AssignProcessToJobObject(jobHandle, proc.Handle);
+            if (watchSignals)
             {
                 proc.BeginOutputReadLine();
                 proc.BeginErrorReadLine();
@@ -351,10 +618,9 @@ namespace FlowBridgeTray
             bridgeProc = null;
             KillProcessSafe(daemonProc);
             daemonProc = null;
-
             if (jobHandle != IntPtr.Zero)
             {
-                NativeJob.CloseHandle(jobHandle);
+                NativeWin32.CloseHandle(jobHandle);
                 jobHandle = IntPtr.Zero;
             }
         }
@@ -382,7 +648,7 @@ namespace FlowBridgeTray
             StopManagedProcesses();
             Thread.Sleep(400);
             StartBackendServices();
-            trayIcon.ShowBalloonTip(2000, "FlowBridge", "后台服务（8787 + 8788）已重启完成", ToolTipIcon.Info);
+            trayIcon.ShowBalloonTip(2000, "FlowBridge", "后台服务（8787 + 8788）已重启", ToolTipIcon.Info);
         }
 
         private bool WaitForBridgeReady(int timeoutMs)
@@ -393,14 +659,14 @@ namespace FlowBridgeTray
                 try
                 {
                     var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + bridgePort + "/health");
-                    req.Timeout = 1200;
+                    req.Timeout = 1000;
                     using (var resp = (HttpWebResponse)req.GetResponse())
                     {
                         if ((int)resp.StatusCode == 200) return true;
                     }
                 }
                 catch { }
-                Thread.Sleep(250);
+                Thread.Sleep(220);
             }
             return false;
         }
@@ -415,41 +681,19 @@ namespace FlowBridgeTray
                 req.Timeout = 10000;
                 byte[] data = Encoding.UTF8.GetBytes(jsonBody);
                 req.ContentLength = data.Length;
-                using (var stream = req.GetRequestStream())
-                {
-                    stream.Write(data, 0, data.Length);
-                }
+                using (var stream = req.GetRequestStream()) stream.Write(data, 0, data.Length);
                 using (req.GetResponse()) { }
             }
             catch { }
         }
 
-        private void OpenControlPanelWindow()
+        public void OpenControlPanelWindow()
         {
-            string url = "http://127.0.0.1:" + bridgePort + "/";
-            string browser = FindChromiumBrowser("");
-            if (!string.IsNullOrEmpty(browser))
+            if (mainForm == null || mainForm.IsDisposed)
             {
-                try
-                {
-                    string panelProfile = Path.Combine(appRoot, "data", "panel-window-profile");
-                    Directory.CreateDirectory(panelProfile);
-                    var psi = new ProcessStartInfo
-                    {
-                        FileName = browser,
-                        Arguments = "--app=" + url + " --window-size=880,780 --user-data-dir=\"" + panelProfile + "\" --no-first-run --no-default-browser-check",
-                        UseShellExecute = false,
-                    };
-                    Process.Start(psi);
-                    return;
-                }
-                catch { }
+                mainForm = new MainPanelForm(this, appRoot, "http://127.0.0.1:" + bridgePort + "/", appIcon);
             }
-            try
-            {
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            }
-            catch { }
+            mainForm.ShowAndActivate();
         }
 
         private void CloseDedicatedFlowBrowserIfConfigured()
@@ -457,7 +701,6 @@ namespace FlowBridgeTray
             if (!ShouldCloseBrowserOnExit()) return;
             try
             {
-                // 仅通过 9333 端口关闭 FlowBridge 专用的独立 Flow 浏览器，绝不误杀用户日常浏览器
                 string closer = "const r=await fetch('http://127.0.0.1:" + cdpPort + "/json/version').catch(()=>null);" +
                     "if(r&&r.ok){const d=await r.json();if(d.webSocketDebuggerUrl){const ws=new WebSocket(d.webSocketDebuggerUrl);" +
                     "await new Promise((ok,fail)=>{ws.onopen=ok;ws.onerror=fail;});" +
@@ -469,10 +712,7 @@ namespace FlowBridgeTray
                     UseShellExecute = false,
                     CreateNoWindow = true,
                 };
-                using (var p = Process.Start(psi))
-                {
-                    p.WaitForExit(3000);
-                }
+                using (var p = Process.Start(psi)) p.WaitForExit(3000);
             }
             catch { }
         }
@@ -482,6 +722,7 @@ namespace FlowBridgeTray
             if (exiting) return;
             exiting = true;
 
+            try { if (mainForm != null && !mainForm.IsDisposed) mainForm.ForceClose(); } catch { }
             try
             {
                 if (trayIcon != null)
@@ -503,15 +744,10 @@ namespace FlowBridgeTray
     {
         private static string FindNodeExecutable(string appRoot)
         {
-            // 1. 便携内置 Node（发给没装 Node 的朋友也能直接跑）
             string bundled = Path.Combine(appRoot, "runtime", "node", "node.exe");
             if (File.Exists(bundled)) return bundled;
-
-            // 2. 系统标准安装路径
             string pfNode = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs", "node.exe");
             if (File.Exists(pfNode)) return pfNode;
-
-            // 3. PATH 环境变量查找
             string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
             foreach (var dir in pathEnv.Split(';'))
             {
@@ -525,49 +761,24 @@ namespace FlowBridgeTray
             return null;
         }
 
-        private static void OpenPanelDirect(string appRoot)
-        {
-            string url = "http://127.0.0.1:8788/";
-            try
-            {
-                string cfg = Path.Combine(appRoot, "data", "config.json");
-                if (File.Exists(cfg))
-                {
-                    var m = Regex.Match(File.ReadAllText(cfg, Encoding.UTF8), "\"port\"\\s*:\\s*(\\d+)");
-                    if (m.Success) url = "http://127.0.0.1:" + m.Groups[1].Value + "/";
-                }
-            }
-            catch { }
-
-            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-            string[] browsers = {
-                Path.Combine(pf, "Google", "Chrome", "Application", "chrome.exe"),
-                Path.Combine(pf86, "Microsoft", "Edge", "Application", "msedge.exe"),
-                Path.Combine(pf, "Microsoft", "Edge", "Application", "msedge.exe"),
-            };
-            foreach (var b in browsers)
-            {
-                if (File.Exists(b))
-                {
-                    string panelProfile = Path.Combine(appRoot, "data", "panel-window-profile");
-                    Directory.CreateDirectory(panelProfile);
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = b,
-                        Arguments = "--app=" + url + " --window-size=880,780 --user-data-dir=\"" + panelProfile + "\" --no-first-run --no-default-browser-check",
-                        UseShellExecute = false,
-                    });
-                    return;
-                }
-            }
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-        }
-
         [STAThread]
         static void Main(string[] args)
         {
+            try { NativeWin32.SetProcessDPIAware(); } catch { }
+
             string appRoot = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            string wvDir = Path.Combine(appRoot, "tray", "webview2");
+            if (Directory.Exists(wvDir))
+            {
+                NativeWin32.SetDllDirectory(wvDir);
+                AppDomain.CurrentDomain.AssemblyResolve += (sender, ev) =>
+                {
+                    string name = new AssemblyName(ev.Name).Name + ".dll";
+                    string candidate = Path.Combine(wvDir, name);
+                    return File.Exists(candidate) ? Assembly.LoadFrom(candidate) : null;
+                };
+            }
+
             bool silent = false;
             foreach (var a in args)
             {
@@ -579,8 +790,11 @@ namespace FlowBridgeTray
             {
                 if (!createdNew)
                 {
-                    // 已在后台运行：不再重复起实例，直接唤起控制面板窗口
-                    if (!silent) OpenPanelDirect(appRoot);
+                    // 已在后台运行：发送广播消息唤醒已运行实例的原生深色窗口
+                    if (!silent)
+                    {
+                        NativeWin32.PostMessage(NativeWin32.HWND_BROADCAST, NativeWin32.WM_SHOW_FLOWBRIDGE, IntPtr.Zero, IntPtr.Zero);
+                    }
                     return;
                 }
 
@@ -588,7 +802,7 @@ namespace FlowBridgeTray
                 if (string.IsNullOrEmpty(nodeExe))
                 {
                     MessageBox.Show(
-                        "未检测到 Node.js 运行环境。\n\n请先安装 Node.js 22+（https://nodejs.org/），或使用包含内置 runtime\\node\\node.exe 的完整绿色分享包。",
+                        "未检测到 Node.js 运行环境。\n\n请安装 Node.js 22+（https://nodejs.org/），或下载 Releases 中的绿色免装版压缩包。",
                         "FlowBridge 启动失败",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Error
@@ -598,10 +812,16 @@ namespace FlowBridgeTray
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                var ctx = new TrayAppContext(appRoot, nodeExe, silent);
-                AppDomain.CurrentDomain.ProcessExit += (s, e) => ctx.ShutdownAllAndExit();
-                Application.Run(ctx);
+                RunApp(appRoot, nodeExe, silent);
             }
+        }
+
+        // 分离加载避免 JIT 在 AssemblyResolve 注册前解析 WebView2 类型
+        private static void RunApp(string appRoot, string nodeExe, bool silent)
+        {
+            var ctx = new TrayAppContext(appRoot, nodeExe, silent);
+            AppDomain.CurrentDomain.ProcessExit += (s, e) => ctx.ShutdownAllAndExit();
+            Application.Run(ctx);
         }
     }
 }
