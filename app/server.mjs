@@ -16,11 +16,13 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   APP_ROOT,
+  DATA_DIR,
   FLOW_HOME,
   FLOW_MCP_DIR,
   LOG_PATH,
   OUTPUT_ROOT,
   loadConfig,
+  resetConfigToDefaults,
   saveConfig,
 } from "./config-store.mjs";
 import { detectBrowsers, resolveBestBrowser } from "./browser-detect.mjs";
@@ -1200,7 +1202,10 @@ const server = createServer(async (req, res) => {
         activeBrowser: resolveBestBrowser(config.customBrowserPath),
         autostart: getAutostartStatus(),
         outputRoot: OUTPUT_ROOT,
+        dataDir: DATA_DIR,
         appRoot: APP_ROOT,
+        activePorts: { port: PORT, flowMcpPort: FLOW_PORT, cdpPort: CDP_PORT },
+        portsPendingRestart: config.port !== PORT || config.flowMcpPort !== FLOW_PORT || config.cdpPort !== CDP_PORT,
         concurrency: {
           maxConcurrency: MAX_FLOW_CONCURRENCY,
           activeImages: getInFlightImageCount(),
@@ -1243,14 +1248,64 @@ const server = createServer(async (req, res) => {
           log("WARN", qCheck.reason);
         }
       }
+      const prevTheme = config.theme;
       config = saveConfig(patch);
+      if (config.theme !== prevTheme) {
+        process.stdout.write(`@@FLOWBRIDGE_THEME:${config.theme}@@\n`);
+      }
       log("INFO", "已保存设置", {
         model: config.defaultModel,
         quality: config.defaultDownloadQuality,
+        theme: config.theme,
         enforceMaxConcurrency: config.enforceMaxConcurrency,
         closeAction: config.closeAction,
       });
+      return sendJson(res, 200, {
+        ok: true,
+        config,
+        portsPendingRestart: config.port !== PORT || config.flowMcpPort !== FLOW_PORT || config.cdpPort !== CDP_PORT,
+      });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/theme") {
+      const body = JSON.parse((await readBody(req, 16 * 1024)).toString("utf8") || "{}");
+      config = saveConfig({ theme: body.theme });
+      process.stdout.write(`@@FLOWBRIDGE_THEME:${config.theme}@@\n`);
+      return sendJson(res, 200, { ok: true, theme: config.theme });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/test-local") {
+      const t0 = Date.now();
+      const [mcpOk, cdpOk] = await Promise.all([isFlowMcpAlive(), isCdpAlive()]);
+      return sendJson(res, 200, {
+        ok: true,
+        latencyMs: Date.now() - t0,
+        gatewayUrl: `http://${HOST}:${PORT}/`,
+        modelsCount: MODEL_CATALOG.length,
+        primaryModels: FLOW_IMAGE_MODELS.map((m) => m.id),
+        flowMcpAlive: mcpOk,
+        cdpAlive: cdpOk,
+      });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/open-data") {
+      mkdirSync(DATA_DIR, { recursive: true });
+      spawn("explorer.exe", [DATA_DIR], { detached: true, stdio: "ignore" }).unref();
+      return sendJson(res, 200, { ok: true, path: DATA_DIR });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/reset-config") {
+      config = resetConfigToDefaults();
+      process.stdout.write(`@@FLOWBRIDGE_THEME:${config.theme}@@\n`);
+      log("INFO", "已恢复默认配置");
       return sendJson(res, 200, { ok: true, config });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/restart-backend") {
+      log("INFO", "收到重启后台服务指令，正在通知托盘宿主重启内核与网关...");
+      sendJson(res, 200, { ok: true });
+      process.stdout.write("@@FLOWBRIDGE_RESTART@@\n");
+      return;
     }
 
     if (req.method === "POST" && pathname === "/api/panel/autostart") {

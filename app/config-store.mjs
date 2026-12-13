@@ -19,6 +19,7 @@ export const DEFAULT_CONFIG = {
   host: "127.0.0.1",
   flowMcpPort: 8787,
   cdpPort: 9333,
+  apiKeyHint: "sk-flow-local", // 供面板显示和一键复制的本地密钥（本地网关对任意 Key 放行）
   flowProjectName: "FlowBridgeNB3",
   defaultModel: "Nano Banana 3", // Flow 默认图像模型：Nano Banana 3 / Nano Banana 2.1 / Nano Banana 2 Lite
   defaultDownloadQuality: "upscaled", // "upscaled" = 2K, "original" = 1K, "upscaled_4k", "upscaled_8k"
@@ -32,6 +33,7 @@ export const DEFAULT_CONFIG = {
   closeBrowserOnExit: false,
   closeAction: "ask", // "ask" = 每次询问(A彻底退出/B藏托盘), "hide", "exit"
   autoOpenPanelOnStart: true,
+  theme: "dark", // "dark" | "light" | "system"
 };
 
 export function loadConfig() {
@@ -67,8 +69,18 @@ export function saveConfig(patch) {
   merged.autoOpenPanelOnStart = Boolean(merged.autoOpenPanelOnStart);
   merged.customBrowserPath = String(merged.customBrowserPath || "").trim();
   merged.flowProjectName = String(merged.flowProjectName || "FlowBridgeNB3").trim() || "FlowBridgeNB3";
+  merged.apiKeyHint = String(merged.apiKeyHint || "sk-flow-local").trim() || "sk-flow-local";
+  const validThemes = new Set(["dark", "light", "system"]);
+  merged.theme = validThemes.has(merged.theme) ? merged.theme : "dark";
 
   mkdirSync(dirname(CONFIG_PATH), { recursive: true });
   writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2), "utf8");
   return merged;
+}
+
+export function resetConfigToDefaults() {
+  const fresh = { ...DEFAULT_CONFIG };
+  mkdirSync(dirname(CONFIG_PATH), { recursive: true });
+  writeFileSync(CONFIG_PATH, JSON.stringify(fresh, null, 2), "utf8");
+  return fresh;
 }

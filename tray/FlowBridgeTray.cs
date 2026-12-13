@@ -11,6 +11,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -115,16 +116,27 @@ namespace FlowBridgeTray
             return hJob;
         }
 
-        public static void ApplyDarkTitleBar(IntPtr handle)
+        public static bool IsSystemLightTheme()
         {
             try
             {
-                int enabled = 1;
+                object val = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0);
+                return val is int && (int)val == 1;
+            }
+            catch { return false; }
+        }
+
+        public static void ApplyWindowTheme(IntPtr handle, bool isDark)
+        {
+            try
+            {
+                int enabled = isDark ? 1 : 0;
                 DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref enabled, sizeof(int));
                 DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref enabled, sizeof(int));
-                // Windows 11 精确深色标题栏背景 #0b0d13 (COLORREF = 0x00BBGGRR)
-                int captionColor = 0x00130D0B;
-                int textColor = 0x00FAF2EE;
+                // Windows 11 精确标题栏色彩 (COLORREF = 0x00BBGGRR)
+                // Dark: #0e1117 -> 0x0017110E, Light: #f4f6fa -> 0x00FAF6F4
+                int captionColor = isDark ? 0x0017110E : 0x00FAF6F4;
+                int textColor = isDark ? 0x00FAF2EE : 0x00261913;
                 DwmSetWindowAttribute(handle, DWMWA_CAPTION_COLOR, ref captionColor, sizeof(int));
                 DwmSetWindowAttribute(handle, DWMWA_TEXT_COLOR, ref textColor, sizeof(int));
             }
@@ -134,15 +146,17 @@ namespace FlowBridgeTray
 
     public enum CloseChoice { Cancel, ExitApp, HideToTray }
 
-    // 精致深色关闭确认弹窗（A. 彻底退出软件 / B. 隐藏到系统托盘）
+    // 精致双主题关闭确认弹窗（A. 彻底退出软件 / B. 隐藏到系统托盘）
     public class ClosePromptDialog : Form
     {
         public CloseChoice Choice { get; private set; }
         public bool RememberChoice { get { return chkRemember.Checked; } }
+        private readonly bool isDark;
         private CheckBox chkRemember;
 
-        public ClosePromptDialog(Icon appIcon)
+        public ClosePromptDialog(Icon appIcon, bool darkTheme)
         {
+            isDark = darkTheme;
             Choice = CloseChoice.Cancel;
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -153,8 +167,8 @@ namespace FlowBridgeTray
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
             ClientSize = new Size(448, 224);
-            BackColor = Color.FromArgb(15, 18, 27);
-            ForeColor = Color.FromArgb(238, 242, 250);
+            BackColor = isDark ? Color.FromArgb(18, 22, 31) : Color.FromArgb(247, 249, 252);
+            ForeColor = isDark ? Color.FromArgb(238, 242, 250) : Color.FromArgb(19, 25, 38);
             Font = new Font("Microsoft YaHei UI", 9.5f);
 
             var lblTitle = new Label
@@ -163,7 +177,7 @@ namespace FlowBridgeTray
                 Location = new Point(22, 18),
                 Size = new Size(396, 24),
                 Font = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(238, 242, 250),
+                ForeColor = isDark ? Color.FromArgb(238, 242, 250) : Color.FromArgb(19, 25, 38),
             };
 
             var lblSub = new Label
@@ -172,7 +186,7 @@ namespace FlowBridgeTray
                 Location = new Point(22, 46),
                 Size = new Size(396, 38),
                 Font = new Font("Microsoft YaHei UI", 8.5f),
-                ForeColor = Color.FromArgb(154, 164, 188),
+                ForeColor = isDark ? Color.FromArgb(154, 164, 188) : Color.FromArgb(82, 96, 119),
             };
 
             var btnHide = new Button
@@ -181,7 +195,7 @@ namespace FlowBridgeTray
                 Location = new Point(22, 94),
                 Size = new Size(396, 36),
                 FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(88, 118, 244),
+                BackColor = isDark ? Color.FromArgb(88, 118, 244) : Color.FromArgb(59, 99, 246),
                 ForeColor = Color.White,
                 Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
@@ -195,22 +209,22 @@ namespace FlowBridgeTray
                 Location = new Point(22, 138),
                 Size = new Size(396, 34),
                 FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(52, 24, 30),
-                ForeColor = Color.FromArgb(255, 138, 145),
+                BackColor = isDark ? Color.FromArgb(52, 24, 30) : Color.FromArgb(254, 242, 242),
+                ForeColor = isDark ? Color.FromArgb(255, 138, 145) : Color.FromArgb(196, 43, 56),
                 Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular),
                 Cursor = Cursors.Hand,
             };
-            btnExit.FlatAppearance.BorderColor = Color.FromArgb(150, 62, 70);
+            btnExit.FlatAppearance.BorderColor = isDark ? Color.FromArgb(150, 62, 70) : Color.FromArgb(245, 183, 188);
             btnExit.FlatAppearance.BorderSize = 1;
             btnExit.Click += (s, e) => { Choice = CloseChoice.ExitApp; Close(); };
 
             chkRemember = new CheckBox
             {
-                Text = "记住本次选择，下次不再提示（可随时在面板设置里改回）",
+                Text = "记住本次选择，下次不再提示（可随时在设置页改回）",
                 Location = new Point(24, 180),
                 Size = new Size(396, 22),
                 Font = new Font("Microsoft YaHei UI", 8.5f),
-                ForeColor = Color.FromArgb(154, 164, 188),
+                ForeColor = isDark ? Color.FromArgb(154, 164, 188) : Color.FromArgb(82, 96, 119),
             };
 
             Controls.Add(lblTitle);
@@ -225,27 +239,29 @@ namespace FlowBridgeTray
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            NativeWin32.ApplyDarkTitleBar(Handle);
+            NativeWin32.ApplyWindowTheme(Handle, isDark);
         }
     }
 
-    // 原生深色 WebView2 主控面板窗体
+    // 原生双主题 WebView2 主控面板窗体
     public class MainPanelForm : Form
     {
         private readonly TrayAppContext owner;
         private readonly string appRoot;
-        private readonly string panelUrl;
+        private string panelUrl;
         private WebView2 webView;
         private bool webInitialized = false;
         private bool allowRealClose = false;
+        private bool isDarkTheme = true;
 
-        public MainPanelForm(TrayAppContext ctx, string root, string url, Icon appIcon)
+        public MainPanelForm(TrayAppContext ctx, string root, string url, Icon appIcon, bool darkTheme)
         {
             owner = ctx;
             appRoot = root;
             panelUrl = url;
+            isDarkTheme = darkTheme;
 
-            Text = "FlowBridge v1.2 · Nano Banana 本地网关";
+            Text = "FlowBridge · Nano Banana 本地网关";
             Icon = appIcon;
             StartPosition = FormStartPosition.CenterScreen;
             float scale = 1.0f;
@@ -255,31 +271,50 @@ namespace FlowBridgeTray
             }
             catch { }
             var work = Screen.PrimaryScreen.WorkingArea;
-            int targetW = Math.Min((int)(930 * scale), (int)(work.Width * 0.90));
-            int targetH = Math.Min((int)(890 * scale), (int)(work.Height * 0.90));
+            int targetW = Math.Min((int)(940 * scale), (int)(work.Width * 0.90));
+            int targetH = Math.Min((int)(760 * scale), (int)(work.Height * 0.90));
             ClientSize = new Size(targetW, targetH);
-            MinimumSize = new Size(Math.Min((int)(760 * scale), targetW), Math.Min((int)(620 * scale), targetH));
-            BackColor = Color.FromArgb(11, 13, 19);
-            ForeColor = Color.FromArgb(238, 242, 250);
+            MinimumSize = new Size(Math.Min((int)(780 * scale), targetW), Math.Min((int)(580 * scale), targetH));
+            BackColor = isDarkTheme ? Color.FromArgb(14, 17, 23) : Color.FromArgb(244, 246, 250);
+            ForeColor = isDarkTheme ? Color.FromArgb(238, 242, 250) : Color.FromArgb(19, 25, 38);
 
             webView = new WebView2
             {
                 Dock = DockStyle.Fill,
-                DefaultBackgroundColor = Color.FromArgb(255, 11, 13, 19),
+                DefaultBackgroundColor = isDarkTheme ? Color.FromArgb(255, 14, 17, 23) : Color.FromArgb(255, 244, 246, 250),
             };
             Controls.Add(webView);
+        }
+
+        public void SetTheme(bool darkTheme)
+        {
+            isDarkTheme = darkTheme;
+            BackColor = isDarkTheme ? Color.FromArgb(14, 17, 23) : Color.FromArgb(244, 246, 250);
+            ForeColor = isDarkTheme ? Color.FromArgb(238, 242, 250) : Color.FromArgb(19, 25, 38);
+            try { webView.DefaultBackgroundColor = BackColor; } catch { }
+            if (IsHandleCreated) NativeWin32.ApplyWindowTheme(Handle, isDarkTheme);
+        }
+
+        public void NavigateToUrl(string url)
+        {
+            panelUrl = url;
+            try
+            {
+                if (webInitialized && webView.CoreWebView2 != null) webView.CoreWebView2.Navigate(panelUrl);
+            }
+            catch { }
         }
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            NativeWin32.ApplyDarkTitleBar(Handle);
+            NativeWin32.ApplyWindowTheme(Handle, isDarkTheme);
         }
 
         protected override async void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            NativeWin32.ApplyDarkTitleBar(Handle);
+            NativeWin32.ApplyWindowTheme(Handle, isDarkTheme);
             await EnsureWebViewLoadedAsync();
         }
 
@@ -354,7 +389,7 @@ namespace FlowBridgeTray
                 return;
             }
 
-            using (var dlg = new ClosePromptDialog(Icon))
+            using (var dlg = new ClosePromptDialog(Icon, isDarkTheme))
             {
                 dlg.ShowDialog(this);
                 if (dlg.Choice == CloseChoice.HideToTray)
@@ -404,8 +439,8 @@ namespace FlowBridgeTray
             InitTrayIcon();
             StartBackendServices();
 
-            // 预创建原生深色窗口句柄（以便接收单实例唤醒广播消息，哪怕 --silent 静默启动也能响应双击唤醒！）
-            mainForm = new MainPanelForm(this, appRoot, "http://127.0.0.1:" + bridgePort + "/", appIcon);
+            // 预创建原生双主题窗口句柄（以便接收单实例唤醒广播消息，哪怕 --silent 静默启动也能响应双击唤醒！）
+            mainForm = new MainPanelForm(this, appRoot, "http://127.0.0.1:" + bridgePort + "/", appIcon, ResolveIsDarkTheme());
             var _ensureHandle = mainForm.Handle;
 
             if (!silentStart)
@@ -455,6 +490,27 @@ namespace FlowBridgeTray
                 return m.Success ? m.Groups[1].Value.ToLowerInvariant() : "ask";
             }
             catch { return "ask"; }
+        }
+
+        public bool ResolveIsDarkTheme(string overrideMode = null)
+        {
+            string mode = overrideMode;
+            if (string.IsNullOrEmpty(mode))
+            {
+                try
+                {
+                    if (File.Exists(ConfigFilePath))
+                    {
+                        string txt = File.ReadAllText(ConfigFilePath, Encoding.UTF8);
+                        var m = Regex.Match(txt, "\"theme\"\\s*:\\s*\"(dark|light|system)\"", RegexOptions.IgnoreCase);
+                        if (m.Success) mode = m.Groups[1].Value.ToLowerInvariant();
+                    }
+                }
+                catch { }
+            }
+            if (mode == "light") return false;
+            if (mode == "system") return !NativeWin32.IsSystemLightTheme();
+            return true;
         }
 
         public void SaveCloseActionAsync(string action)
@@ -599,6 +655,16 @@ namespace FlowBridgeTray
                     if (e.Data == null) return;
                     if (e.Data.Contains("@@FLOWBRIDGE_SHUTDOWN@@")) uiCtx.Post(_ => ShutdownAllAndExit(), null);
                     else if (e.Data.Contains("@@FLOWBRIDGE_HIDE@@")) uiCtx.Post(_ => { if (mainForm != null) mainForm.Hide(); ShowHiddenBalloon(); }, null);
+                    else if (e.Data.Contains("@@FLOWBRIDGE_RESTART@@")) uiCtx.Post(_ => RestartBackendServices(), null);
+                    else
+                    {
+                        var tm = Regex.Match(e.Data, "@@FLOWBRIDGE_THEME:(dark|light|system)@@", RegexOptions.IgnoreCase);
+                        if (tm.Success)
+                        {
+                            string mode = tm.Groups[1].Value.ToLowerInvariant();
+                            uiCtx.Post(_ => { if (mainForm != null && !mainForm.IsDisposed) mainForm.SetTheme(ResolveIsDarkTheme(mode)); }, null);
+                        }
+                    }
                 };
             }
 
@@ -648,7 +714,20 @@ namespace FlowBridgeTray
             StopManagedProcesses();
             Thread.Sleep(400);
             StartBackendServices();
-            trayIcon.ShowBalloonTip(2000, "FlowBridge", "后台服务（8787 + 8788）已重启", ToolTipIcon.Info);
+            Task.Run(() =>
+            {
+                if (WaitForBridgeReady(15000))
+                {
+                    uiCtx.Post(_ =>
+                    {
+                        if (mainForm != null && !mainForm.IsDisposed)
+                        {
+                            mainForm.NavigateToUrl("http://127.0.0.1:" + bridgePort + "/");
+                        }
+                    }, null);
+                }
+            });
+            trayIcon.ShowBalloonTip(2000, "FlowBridge", "后台服务（:" + flowMcpPort + " + :" + bridgePort + "）已重启", ToolTipIcon.Info);
         }
 
         private bool WaitForBridgeReady(int timeoutMs)
@@ -691,7 +770,7 @@ namespace FlowBridgeTray
         {
             if (mainForm == null || mainForm.IsDisposed)
             {
-                mainForm = new MainPanelForm(this, appRoot, "http://127.0.0.1:" + bridgePort + "/", appIcon);
+                mainForm = new MainPanelForm(this, appRoot, "http://127.0.0.1:" + bridgePort + "/", appIcon, ResolveIsDarkTheme());
             }
             mainForm.ShowAndActivate();
         }
