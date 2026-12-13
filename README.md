@@ -18,7 +18,7 @@
 - **三款 Flow 模型直出 + 会员自动解锁画质 + 全软件通用 4 并发调度**：`/v1/models` 与 `/v1beta/models` 首位暴露 `nano-banana-3`、`nano-banana-2.1`、`nano-banana-2-lite`；登录后自动识别 Free / Plus / Pro / Ultra 档位锁/解锁 2K/4K/8K；短窗口同图 2～4 张自动合并 Flow `x2/x3/x4` 提速，≥5 张自动压回 4 张。
 - **请求尺寸全链路监听 & 修图深度优化**：
   - 写死 `max_credits: 0`，**绝不误扣**你的 Google Flow 视频积分；
-  - 优先采用客户端显式指定的 `aspectRatio` / `size`；未指定时自动读取参考图真实宽高像素，智能匹配 **Nano Banana 3 全部 14 种长宽比**，并在控制面板实时展示「客户端请求 → 参考图实测像素 → Flow 实际比例 → 回传像素」全链路追踪；
+  - 自动读取参考图真实宽高像素并匹配输出规格，在控制面板实时展示「客户端请求 → 参考图实测像素 → 实际规格与画质 → 回传像素」全链路追踪；
   - 通过 `insertText` 直接写入提示词，**100% 保留原始字符（包含正则/滑块使用的半角 `@` 等符号）**，绝不触发 Flow 网页端 `@` 资源搜索弹窗。
 - **双协议全兼容（通用适配各类客户端）**：
   - **Gemini 原生格式**：`POST /v1beta/models/:model:generateContent` & `:streamGenerateContent`（支持多张参考图垫图 / 修图、`aspectRatio`、`imageSize`）
@@ -66,7 +66,7 @@ Google Flow (https://flow.google.com/?hl=en · Nano Banana 3 · 0 积分)
 
 > **无需安装 Node.js、Git 或任何开发环境**，仅需 Windows 10/11 以及已安装的 Chrome / Edge / Brave 浏览器。
 
-1. 前往本仓库 **[Releases](https://github.com/17-xvii/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.3.0-win-portable.zip`。
+1. 前往本仓库 **[Releases](https://github.com/17-xvii/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.3.1-win-portable.zip`。
 2. 解压到**非 OneDrive 同步目录**（例如 `D:\FlowBridge`）。
 3. 双击运行 **`FlowBridge.exe`**：
    - 首次运行会自动弹出独立的深色中文控制面板，右下角托盘出现 `FB` 图标。
