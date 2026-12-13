@@ -712,46 +712,53 @@
     }
     .dirty-pill.show { display: inline-block; }
 
-    /* ========== 板块四：使用须知（额度高光，细枝末节调暗） ========== */
-    .guide-highlight-card {
+    /* ========== 板块四：使用须知（每块突出核心高光，补充说明柔和退后） ========== */
+    .guide-hl-card {
       border-color: var(--accent-border);
-      box-shadow: 0 0 0 1px var(--accent-soft), var(--card-shadow);
     }
-    .guide-highlight-card .section-head {
-      background: linear-gradient(90deg, var(--accent-soft), transparent 72%);
-    }
-    .guide-highlight-card .section-title {
-      color: var(--text);
-    }
-    .hl-quota {
+    .hl-key {
       color: var(--accent-text);
       font-weight: 700;
     }
-    .guide-muted-card {
-      opacity: 0.78;
-      border-color: var(--border);
+    .hl-safe {
+      color: var(--ok-text);
+      font-weight: 700;
     }
-    .guide-muted-card .section-title {
-      font-size: 12.5px;
-      color: var(--text-secondary);
-      font-weight: 600;
+    .hl-warn {
+      color: var(--warn-text);
+      font-weight: 700;
     }
-    .guide-muted-card .guide-list,
-    .guide-muted-card .guide-text {
-      color: var(--text-muted);
-      font-size: 11.8px;
-      line-height: 1.65;
+    .guide-list {
+      margin: 0;
+      padding-left: 17px;
+      color: var(--text);
+      font-size: 12.2px;
+      line-height: 1.72;
     }
-    .guide-muted-card .guide-list b,
-    .guide-muted-card .guide-text b {
-      color: var(--text-secondary);
-      font-weight: 600;
-    }
-    .guide-list { margin: 0; padding-left: 17px; color: var(--text-secondary); font-size: 12px; line-height: 1.68; }
-    .guide-list li { margin-bottom: 4px; }
+    .guide-list li { margin-bottom: 8px; }
     .guide-list li:last-child { margin-bottom: 0; }
-    .guide-list b, .guide-text b { color: var(--text); }
-    .guide-text { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.68; }
+    .guide-text {
+      margin: 0;
+      color: var(--text);
+      font-size: 12.2px;
+      line-height: 1.72;
+    }
+    .guide-note {
+      color: var(--text-muted);
+      font-size: 11.4px;
+      font-weight: 400;
+    }
+    .guide-sub-notes {
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      color: var(--text-muted);
+      font-size: 11.4px;
+      line-height: 1.62;
+    }
     .guide-table {
       width: 100%;
       border-collapse: collapse;
@@ -1407,19 +1414,19 @@
           </div>
         </section>
 
-        <!-- ==================== 板块四：使用须知（核心额度高光，细枝末节降噪） ==================== -->
+        <!-- ==================== 板块四：使用须知 ==================== -->
         <section class="tab-panel" id="tab-guide" role="tabpanel">
-          <!-- 核心高光：双渠道额度池与模型档位 -->
-          <div class="section-card guide-highlight-card">
+          <!-- 一、双渠道免费额度与推荐用法 -->
+          <div class="section-card guide-hl-card">
             <div class="section-head">
               <div class="section-head-left">
-                <h2 class="section-title">双渠道额度池与推荐策略</h2>
+                <h2 class="section-title">双渠道免费额度与推荐用法</h2>
               </div>
               <span class="tier-badge tier-pro">两套独立额度 · 均不扣视频积分</span>
             </div>
             <div class="section-body">
-              <p class="guide-text" style="color: var(--text);">
-                同一 Google 账号在 <span class="hl-quota">Google Flow</span> 与 <span class="hl-quota">Gemini 网页版</span> 拥有两套互不扣减的免费生图池。推荐选 <span class="hl-quota">Flow 优先 · Gemini 兜底</span>：平时主力走 Flow，撞限自动切 Gemini 续命。
+              <p class="guide-text">
+                同一个 Google 账号，在 <span class="hl-key">Google Flow</span> 和 <span class="hl-key">Gemini 网页版</span> 各有一套<span class="hl-key">互不扣减的免费生图额度</span><span class="guide-note">（哪怕普通免费号，两边也各有免费次数）</span>。日常最省心的用法是在「运行」页选 <span class="hl-key">Flow 优先 · Gemini 兜底</span>：平时主力走 Flow，当天用满了会自动切到 Gemini 网页版接着出图。
               </p>
               <table class="guide-table">
                 <thead>
@@ -1427,78 +1434,103 @@
                     <th>渠道 · 档位</th>
                     <th>Nano Banana 3 额度</th>
                     <th>NB 2.1 / 2 Lite 额度</th>
-                    <th>最高画质 · 并发 · 水印</th>
+                    <th>画质 · 并发 · 水印</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
                     <td>Flow · Free</td>
-                    <td><span class="hl-quota">20 张/日</span> (1K) · <span class="hl-quota">200 次/日</span> (2K放大)</td>
-                    <td>动态高额度 · 约 <span class="hl-quota">100+ 张/日</span></td>
+                    <td><span class="hl-key">20 张/日</span> (1K) · <span class="hl-key">200 次/日</span> (2K放大)</td>
+                    <td>约 <span class="hl-key">100+ 张/日</span> <span class="guide-note">(动态池)</span></td>
                     <td>2K 放大 · 4 并发 · 无水印</td>
                   </tr>
                   <tr>
                     <td>Flow · Plus / Pro</td>
-                    <td><span class="hl-quota">150 张/日</span> (1K) · <span class="hl-quota">75 张/日</span> (2K)</td>
-                    <td>动态高额度 · 约 <span class="hl-quota">300+ 张/日</span></td>
+                    <td><span class="hl-key">150 张/日</span> (1K) · <span class="hl-key">75 张/日</span> (2K)</td>
+                    <td>约 <span class="hl-key">300+ 张/日</span> <span class="guide-note">(动态池)</span></td>
                     <td>2K 原生 · 4 并发 · 无水印</td>
                   </tr>
                   <tr>
                     <td>Flow · Ultra</td>
-                    <td><span class="hl-quota">600 张/日</span> (1K) · <span class="hl-quota">300 张/日</span> (2K)</td>
-                    <td>动态高额度 · 约 <span class="hl-quota">1000+ 张/日</span></td>
+                    <td><span class="hl-key">600 张/日</span> (1K) · <span class="hl-key">300 张/日</span> (2K)</td>
+                    <td>约 <span class="hl-key">1000+ 张/日</span> <span class="guide-note">(动态池)</span></td>
                     <td>8K 超分 · 4 并发 · 无水印</td>
                   </tr>
                   <tr>
                     <td>Gemini · 网页版</td>
-                    <td><span class="hl-quota">5 小时滚动池 + 周上限</span>（官网实时同步）</td>
+                    <td><span class="hl-key">5 小时滚动池 + 周上限</span> <span class="guide-note">(实时同步)</span></td>
                     <td>全端共享同一滚动算力池</td>
                     <td>2K 自适应 · 1 并发 · Pro 可关水印</td>
                   </tr>
                 </tbody>
               </table>
-              <p class="guide-text" style="margin-top: 8px; color: var(--text-muted); font-size: 11.4px;">
-                说明：Ultra 另享 4K 200 张/日、8K 50 张/日；轻量模型（NB 2.1 / 2 Lite）消耗算力更低，官网按负载动态放宽上限。Flow 仅统计本软件出图；Gemini 网页版同步官网全端真实已用。
-              </p>
+              <div class="guide-sub-notes">
+                <div>补充：Ultra 另含 4K 200 张/日、8K 50 张/日；轻量模型（NB 2.1 / 2 Lite）算力消耗更低，官网会根据负载动态放宽每日上限。</div>
+                <div>统计区别：Flow 官网未开放剩余次数查询，左侧仅统计经由本软件成功生成的张数（你在浏览器里单独画的不计入）；Gemini 网页版直接同步官网真实百分比，手机、网页和本软件的消耗都会算在一起。</div>
+              </div>
             </div>
           </div>
 
-          <!-- 以下细枝末节统一降噪调暗 -->
-          <div class="section-card guide-muted-card">
+          <!-- 二、账号安全与 0 积分保障 -->
+          <div class="section-card">
             <div class="section-head">
-              <h2 class="section-title">安全原理 · 0 积分保护 · 登录态</h2>
+              <h2 class="section-title">账号安全与 0 积分保障</h2>
             </div>
             <div class="section-body">
               <ul class="guide-list">
-                <li><b>非反代、绝不盗号</b>：纯本机 127.0.0.1 回环驱动你自己的浏览器，无第三方服务器，不读密码、不上传 Cookie、不落盘姓名与邮箱。</li>
-                <li><b>绝不扣视频积分</b>：底层锁死 <code>max_credits: 0</code>，提交前强制校验 0 积分，不碰每月视频积分。</li>
-                <li><b>一次登录两头通用</b>：在配置页登录一次 Google 账号后，Flow 与 Gemini 网页版自动共享登录态，无需重复登录。</li>
+                <li>
+                  <span class="hl-safe">不是中转站反代，无反代封号风险</span>：软件只在你电脑本地运行，直接替你操作本机真实浏览器去官网出图。
+                  <span class="guide-note">全程使用你自己的电脑、浏览器和网络，不走共享黑盒反代池，也不做 Cookie 抓包转卖。</span>
+                </li>
+                <li>
+                  <span class="hl-safe">绝不盗号，不碰密码与隐私</span>：无任何自建后端或第三方服务器，不读取账号密码，也不上传或导出 Cookie。
+                  <span class="guide-note">登录态由浏览器加密保存在本机独立目录中；自动识别会员只保存档位与百分比，不保存姓名和邮箱，代码全量开源可查。</span>
+                </li>
+                <li>
+                  <span class="hl-safe">绝不误扣 Flow 视频积分</span>：程序底层锁死仅允许 0 积分生图，每次提交前都会校验页面显示为 0 积分才触发生成。
+                  <span class="guide-note">你每月的 Google Flow 视频积分会原封不动留着做视频，生图与放大全部走免费额度池。</span>
+                </li>
               </ul>
             </div>
           </div>
 
-          <div class="section-card guide-muted-card">
+          <!-- 三、日常使用与平台自身限制 -->
+          <div class="section-card">
             <div class="section-head">
-              <h2 class="section-title">平台自身限制与本地保护</h2>
+              <h2 class="section-title">日常使用与平台自身限制</h2>
             </div>
             <div class="section-body">
               <ul class="guide-list">
-                <li><b>并发上限（平台自身限制）</b>：Flow 单次最多 4 并发（同图自动合并，超出自动压回 4）；Gemini 网页版仅支持 1 并发（软件已自动压为 1）。</li>
-                <li><b>弹窗与水印</b>：首次传图版权确认已内置自动点同意；Gemini 免费号带星标水印，Pro 可在官网设置关闭。</li>
-                <li><b>硬盘与进程保护</b>：出图目录默认上限 10 GB（最低 1 GB），超限自动清理最旧图片；彻底退出会关闭全部后台端口无残留。</li>
+                <li>
+                  <span class="hl-key">登录一次，两头通用</span>：在「配置」页登好一次 Google 账号，Flow 和 Gemini 网页版自动共享登录态，不用重复登录。
+                  <span class="guide-note">首次打开或首次传图如果弹出协议/版权确认窗，软件会优先帮你自动点同意；点不掉时会主动提醒你手动点掉。</span>
+                </li>
+                <li>
+                  <span class="hl-warn">并发上限属于平台自身机制</span>：Flow 单次最多 <span class="hl-key">4 并发</span>（同图连发自动合并提速，超过 4 张自动压回 4）；Gemini 网页版仅支持 <span class="hl-key">1 并发</span>（多并发会自动压为 1）。
+                  <span class="guide-note">这是 Google 官网自身的限制，并非本软件或修图插件出故障。</span>
+                </li>
+                <li>
+                  <span class="hl-warn">水印、耗时与审核拒画</span>：Flow 默认无可见水印；Gemini 免费号右下角带星标水印，<span class="hl-key">Pro 账号可在 Gemini 官网设置里关闭可见水印</span>。
+                  <span class="guide-note">单张等待几十秒属于官网正常出图节奏；遇到 Google 安全审核拒画不会扣减你的可用次数。</span>
+                </li>
+                <li>
+                  <span class="hl-key">硬盘自动清理与彻底退出</span>：出图文件夹默认上限 <span class="hl-key">10 GB</span>（可在「设置」里自调，最低 <span class="hl-key">1 GB</span>），满上限自动清理最旧图片，磁盘剩余不足 1 GB 会弹窗提醒。
+                  <span class="guide-note">点窗口右上角 × 默认缩到右下角托盘方便随时画图；点「彻底退出」会立刻关闭所有后台端口与进程，绝不留残留。</span>
+                </li>
               </ul>
             </div>
           </div>
 
-          <div class="section-card guide-muted-card" style="margin-bottom: 0;">
+          <!-- 四、开源仓库与版本更新 -->
+          <div class="section-card" style="margin-bottom: 0;">
             <div class="section-head">
-              <h2 class="section-title">开源仓库</h2>
+              <h2 class="section-title">开源仓库与版本更新</h2>
             </div>
             <div class="section-body">
               <div class="repo-row">
                 <div>
-                  <div class="section-desc">ISC License · 底层基于 GTAI-1/flow-mcp</div>
                   <div class="repo-link">https://github.com/17-xvii/FlowBridge</div>
+                  <div class="guide-note" style="margin-top: 2px;">ISC License 开源 · 底层驱动基于 GTAI-1/flow-mcp</div>
                 </div>
                 <div class="btn-row">
                   <button class="primary sm" onclick="openRepoUrl('https://github.com/17-xvii/FlowBridge')">打开仓库</button>
