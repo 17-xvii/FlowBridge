@@ -1750,13 +1750,49 @@
       if (atBottom) box.scrollTop = box.scrollHeight;
     }
 
+    let lastAccountCache = { tier: "unknown", spec: { label: "待检测", badge: "WAIT", maxResolutionLabel: "2K（待检测）" } };
+
+    function updateQualityOptionLabels(acc, modelName) {
+      const spec = acc?.spec || { label: "待检测", badge: "WAIT" };
+      const isUltra = acc?.tier === "ultra";
+      const isLight = /2\.1|lite/i.test(String(modelName || ""));
+      const opt2k = document.getElementById("opt2k");
+      const opt1k = document.getElementById("opt1k");
+      const opt4k = document.getElementById("opt4k");
+      const opt8k = document.getElementById("opt8k");
+      if (acc?.tier === "free") {
+        opt2k.textContent = "2K 放大（Free 200 次/日）";
+        opt1k.textContent = isLight ? "1K 原生（Free 约 100 张/日）" : "1K 原生（Free 20 张/日）";
+      } else if (isUltra) {
+        opt2k.textContent = isLight ? "2K 原生高清（Ultra 约 600 张/日）" : "2K 原生高清（Ultra 300 张/日）";
+        opt1k.textContent = isLight ? "1K 原生极速（Ultra 约 1000 张/日）" : "1K 原生极速（Ultra 600 张/日）";
+      } else if (acc?.tier === "pro" || acc?.tier === "plus") {
+        opt2k.textContent = isLight
+          ? "2K 原生高清（" + spec.badge + " 约 150 张/日）"
+          : "2K 原生高清（" + spec.badge + " 75 张/日）";
+        opt1k.textContent = isLight
+          ? "1K 原生极速（" + spec.badge + " 约 300 张/日）"
+          : "1K 原生极速（" + spec.badge + " 150 张/日）";
+      } else {
+        opt2k.textContent = "2K 高清（推荐）";
+        opt1k.textContent = "1K 原图极速";
+      }
+      opt4k.disabled = !isUltra;
+      opt8k.disabled = !isUltra;
+      opt4k.textContent = isUltra ? "4K 超分（Ultra 已解锁 · 200 张/日）" : "4K 超分（未解锁 · 需 Google AI Ultra）";
+      opt8k.textContent = isUltra ? "8K 超分（Ultra 已解锁 · 50 张/日）" : "8K 超分（未解锁 · 需 Google AI Ultra）";
+      document.getElementById("qualityFieldLabel").textContent = isUltra
+        ? "Flow 默认下载画质（Ultra 已全解锁 1K / 2K / 4K / 8K）"
+        : "Flow 默认下载画质（" + spec.badge + " 自动锁至 2K，4K/8K 需 Ultra）";
+    }
+
     function renderQuotasAndStorage(s) {
       const acc = s.account || { tier: "unknown", spec: { label: "待检测", badge: "WAIT", maxResolutionLabel: "2K（待检测）" } };
+      lastAccountCache = acc;
       const spec = acc.spec || { label: "待检测", badge: "WAIT", maxResolutionLabel: "2K" };
       const usage = s.usage || { totalImages: 0, byModel: {}, bars: [] };
       const gu = s.geminiUsage || {};
       const st = s.storage || null;
-      const isUltra = acc.tier === "ultra";
 
       for (const id of ["setupTierBadge", "runTierBadge"]) {
         const el = document.getElementById(id);
@@ -1785,31 +1821,9 @@
         gridEl.classList.remove("single-col");
       }
 
-      // 设置页画质权限自动锁/解锁
-      const opt2k = document.getElementById("opt2k");
-      const opt1k = document.getElementById("opt1k");
-      const opt4k = document.getElementById("opt4k");
-      const opt8k = document.getElementById("opt8k");
-      if (acc.tier === "free") {
-        opt2k.textContent = "2K 放大（Free 200 次/日）";
-        opt1k.textContent = "1K 原生（Free 20 张/日）";
-      } else if (isUltra) {
-        opt2k.textContent = "2K 原生高清（Ultra 300 张/日）";
-        opt1k.textContent = "1K 原生极速（Ultra 600 张/日）";
-      } else if (acc.tier === "pro" || acc.tier === "plus") {
-        opt2k.textContent = "2K 原生高清（" + spec.badge + " 75 张/日）";
-        opt1k.textContent = "1K 原生极速（" + spec.badge + " 150 张/日）";
-      } else {
-        opt2k.textContent = "2K 高清（推荐）";
-        opt1k.textContent = "1K 原图极速";
-      }
-      opt4k.disabled = !isUltra;
-      opt8k.disabled = !isUltra;
-      opt4k.textContent = isUltra ? "4K 超分（Ultra 已解锁 · 200 张/日）" : "4K 超分（未解锁 · 需 Google AI Ultra）";
-      opt8k.textContent = isUltra ? "8K 超分（Ultra 已解锁 · 50 张/日）" : "8K 超分（未解锁 · 需 Google AI Ultra）";
-      document.getElementById("qualityFieldLabel").textContent = isUltra
-        ? "Flow 默认下载画质（Ultra 已全解锁 1K / 2K / 4K / 8K）"
-        : "Flow 默认下载画质（" + spec.badge + " 自动锁至 2K，4K/8K 需 Ultra）";
+      // 设置页画质权限与额度随账号档位和当前模型实时同步
+      const activeModel = dirtySettings ? document.getElementById("cfgModel").value : (s.config?.defaultModel || "Nano Banana 3");
+      updateQualityOptionLabels(acc, activeModel);
 
       // Flow 额度进度条（与 Gemini 卡片采用统一「余 X%」等价格式）
       const barsEl = document.getElementById("quotaBars");
@@ -2114,6 +2128,9 @@
       document.getElementById(id).addEventListener("change", () => {
         dirtySettings = true;
         document.getElementById("dirtyPill").classList.add("show");
+        if (id === "cfgModel") {
+          updateQualityOptionLabels(lastAccountCache, document.getElementById("cfgModel").value);
+        }
       });
     }
 

@@ -379,26 +379,27 @@ export function getTodayUsageSummary(accountState = loadAccountState(), customDa
   const q = spec.quotas;
   const isLightModel = /2\.1|lite/i.test(String(defaultModel || ""));
 
-  // 轻量模型（NB 2.1 / 2 Lite）在 Flow 属于高吞吐动态池，参考上限约为 NB3 的 2~3 倍
-  const scale = isLightModel ? 2 : 1;
+  // 轻量模型（NB 2.1 / 2 Lite）在 Flow 属于高吞吐动态池，与须知/设置页参考档位保持严格一致
+  const light1k = spec.id === "ultra" ? 1000 : spec.id === "pro" || spec.id === "plus" ? 300 : 100;
+  const light2k = spec.id === "ultra" ? 600 : spec.id === "pro" || spec.id === "plus" ? 150 : 0;
 
   // 构建面向当前会员档位的进度条列表（固定主+副 2 条核心条，保证与 Gemini 卡片视觉等价；Ultra 额外展示超分条）
   const bars = [];
   if (spec.id === "free" || spec.id === "unknown") {
-    const lim1k = customDailyLimit > 0 ? customDailyLimit : q.daily1k * scale;
+    const lim1k = customDailyLimit > 0 ? customDailyLimit : (isLightModel ? light1k : q.daily1k);
     bars.push({ key: "1k", label: "1K 标准额度", used: entry.byTier["1k"] || 0, limit: lim1k, dynamic: isLightModel });
     bars.push({ key: "2k", label: "2K 高清放大", used: entry.byTier["2k"] || 0, limit: q.daily2kUpscale, dynamic: isLightModel });
   } else if (spec.id === "ultra") {
-    const lim2k = customDailyLimit > 0 ? customDailyLimit : q.daily2k * scale;
+    const lim2k = customDailyLimit > 0 ? customDailyLimit : (isLightModel ? light2k : q.daily2k);
     bars.push({ key: "2k", label: "2K 高清额度", used: entry.byTier["2k"] || 0, limit: lim2k, dynamic: isLightModel });
-    bars.push({ key: "1k", label: "1K 标准额度", used: entry.byTier["1k"] || 0, limit: q.daily1k * scale, dynamic: isLightModel });
+    bars.push({ key: "1k", label: "1K 标准额度", used: entry.byTier["1k"] || 0, limit: isLightModel ? light1k : q.daily1k, dynamic: isLightModel });
     bars.push({ key: "4k", label: "4K 超分额度", used: entry.byTier["4k"] || 0, limit: q.daily4k, dynamic: false });
     bars.push({ key: "8k", label: "8K 超分额度", used: entry.byTier["8k"] || 0, limit: q.daily8k, dynamic: false });
   } else {
     // Pro / Plus
-    const lim2k = customDailyLimit > 0 ? customDailyLimit : q.daily2k * scale;
+    const lim2k = customDailyLimit > 0 ? customDailyLimit : (isLightModel ? light2k : q.daily2k);
     bars.push({ key: "2k", label: "2K 高清额度", used: entry.byTier["2k"] || 0, limit: lim2k, dynamic: isLightModel });
-    bars.push({ key: "1k", label: "1K 标准额度", used: entry.byTier["1k"] || 0, limit: q.daily1k * scale, dynamic: isLightModel });
+    bars.push({ key: "1k", label: "1K 标准额度", used: entry.byTier["1k"] || 0, limit: isLightModel ? light1k : q.daily1k, dynamic: isLightModel });
   }
 
   return {
