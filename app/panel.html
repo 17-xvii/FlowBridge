@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FlowBridge · Nano Banana 3 本地网关</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #171a23;
+      --card-2: #1e2230;
+      --border: #2a2f42;
+      --text: #e8ecf5;
+      --muted: #939db5;
+      --accent: #6c8cff;
+      --accent-hover: #839eff;
+      --green: #38d39f;
+      --amber: #f5b942;
+      --red: #ff6b72;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 18px 20px 24px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #5d7cff, #38d39f);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      color: #0b0e14;
+      font-size: 16px;
+      letter-spacing: -0.5px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .brand p {
+      margin: 1px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px rgba(56, 211, 159, 0.7); }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 8px rgba(245, 185, 66, 0.7); }
+    .dot.err { background: var(--red); }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+    .stat-label {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .stat-val {
+      font-size: 14.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .stat-sub {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .card-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    button {
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+    button:hover { border-color: var(--accent); background: #252b3d; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #0b0e16;
+      font-weight: 600;
+    }
+    button.primary:hover { background: var(--accent-hover); }
+    button.danger {
+      border-color: rgba(255, 107, 114, 0.4);
+      color: var(--red);
+      background: rgba(255, 107, 114, 0.08);
+    }
+    button.danger:hover { background: rgba(255, 107, 114, 0.18); border-color: var(--red); }
+
+    .copy-row {
+      display: grid;
+      grid-template-columns: 100px 1fr auto;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .copy-row label { color: var(--muted); font-size: 12.5px; }
+    .mono {
+      font-family: Consolas, "Cascadia Code", monospace;
+      background: #10131b;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      color: #c8d6ff;
+      font-size: 12.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tips {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: rgba(108, 140, 255, 0.08);
+      border: 1px solid rgba(108, 140, 255, 0.22);
+      font-size: 12px;
+      color: #c9d5f8;
+    }
+    .tips code {
+      background: rgba(0, 0, 0, 0.35);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: Consolas, monospace;
+      color: #fff;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    select, input[type="number"], input[type="text"] {
+      width: 100%;
+      background: #10131b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      font-family: inherit;
+    }
+    .inline-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .switches {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+    }
+    .switch-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12.5px;
+    }
+    .switch-item input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+
+    .log-box {
+      background: #0b0d13;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      height: 175px;
+      overflow-y: auto;
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: #b7c2da;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .log-ok { color: var(--green); }
+    .log-warn { color: var(--amber); }
+    .log-err { color: var(--red); }
+
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      gap: 12px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #232a3d;
+      border: 1px solid var(--accent);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: all 0.2s ease;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 680px) {
+      .grid-3, .form-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo">FB</div>
+        <div>
+          <h1>FlowBridge · Nano Banana 3 本地网关</h1>
+          <p>通用 Gemini / OpenAI 协议转发 · 0 积分直连 Google Flow</p>
+        </div>
+      </div>
+      <div class="badge" id="activeJobBadge">
+        <span class="dot ok" id="topDot"></span>
+        <span id="topStatus">待命中</span>
+      </div>
+    </header>
+
+    <div class="grid-3">
+      <div class="stat-card">
+        <div class="stat-label"><span>本地 API 网关</span><span id="gwPortText">:8788</span></div>
+        <div class="stat-val"><span class="dot ok"></span>运行中</div>
+        <div class="stat-sub" id="gwModeText">默认 2K 高清 · 写死 0 积分</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label"><span>Flow 内核服务</span><span id="mcpPortText">:8787</span></div>
+        <div class="stat-val"><span class="dot" id="mcpDot"></span><span id="mcpText">检测中...</span></div>
+        <div class="stat-sub" id="browserText">自动识别浏览器中...</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label"><span>Google Flow 登录态</span><span>CDP</span></div>
+        <div class="stat-val"><span class="dot" id="flowDot"></span><span id="flowText">检测中...</span></div>
+        <div class="stat-sub" id="flowSub">等待检测...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>快捷操作</span>
+        <span style="font-size:11.5px;color:var(--muted)" id="outputPathHint"></span>
+      </div>
+      <div class="actions">
+        <button class="primary" id="btnOpenFlow">打开 Flow 浏览器 / 去登录</button>
+        <button id="btnNewProject">在 Flow 里自动新建项目</button>
+        <button id="btnOpenOutput">打开出图文件夹</button>
+        <button id="btnRefresh">立即刷新状态</button>
+        <button id="btnCleanRefs">清理临时参考图</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>在第三方软件里这样填（通用接入参数）</span></div>
+      <div class="copy-row">
+        <label>接口地址 URL</label>
+        <div class="mono" id="urlVal">http://127.0.0.1:8788/</div>
+        <button onclick="copyText('urlVal')">复制地址</button>
+      </div>
+      <div class="copy-row">
+        <label>接口密钥 Key</label>
+        <div class="mono" id="keyVal">sk-flow-local</div>
+        <button onclick="copyText('keyVal')">复制密钥</button>
+      </div>
+      <div class="tips">
+        • <b>修图轮椅 V7</b>：生图格式选 <code>Gemini 生图格式</code>，验证方式选 <code>标准 Bearer</code>，模型选任意 NB3/Gemini 图像模型即可。<br/>
+        • <b>Cherry Studio / ChatBox / ComfyUI / PS 插件</b>：支持 <code>Gemini /v1beta</code>、<code>OpenAI /v1/images/generations</code>、<code>/v1/images/edits</code> 与 <code>/v1/chat/completions</code>，三种认证头均放行。
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>运行设置</span>
+        <button class="primary" id="btnSaveCfg" style="padding:5px 12px;font-size:12px;">保存设置</button>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>默认下载画质（未在客户端指定时）</label>
+          <select id="cfgQuality">
+            <option value="upscaled">2K 高清放大（推荐 · 0 积分）</option>
+            <option value="original">1K 原图极速（出图更快）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>驱动浏览器（自动识别 Chrome / Edge / Brave）</label>
+          <select id="cfgBrowser"></select>
+        </div>
+        <div class="field">
+          <label>连续出图冷却间隔（秒 · 防风控）</label>
+          <div class="inline-2">
+            <input type="number" id="cfgPauseMin" min="1" max="120" placeholder="最小秒" />
+            <input type="number" id="cfgPauseMax" min="1" max="180" placeholder="最大秒" />
+          </div>
+        </div>
+        <div class="field">
+          <label>默认 Flow 项目名称</label>
+          <input type="text" id="cfgProject" placeholder="FlowBridgeNB3" />
+        </div>
+      </div>
+      <div class="switches">
+        <label class="switch-item">
+          <input type="checkbox" id="cfgAutostart" />
+          <span>开机自动静默启动（缩在右下角托盘）</span>
+        </label>
+        <label class="switch-item">
+          <input type="checkbox" id="cfgCloseBrowser" />
+          <span>彻底退出时同时关闭独立 Flow 浏览器</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>实时运行日志（最近 30 条）</span>
+        <span style="font-size:11.5px;color:var(--muted)" id="lastRefreshText">自动刷新中</span>
+      </div>
+      <div class="log-box" id="logBox">正在加载日志...</div>
+    </div>
+
+    <footer>
+      <span>关闭此窗口后网关仍常驻右下角托盘；右键托盘图标可随时打开或彻底退出。</span>
+      <button class="danger" id="btnShutdown">彻底退出（释放全部端口）</button>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let latestState = null;
+    let dirtyForm = false;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    async function copyText(id) {
+      const text = document.getElementById(id).textContent.trim();
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("已复制: " + text);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+        showToast("已复制: " + text);
+      }
+    }
+
+    async function api(path, method = "GET", body) {
+      const r = await fetch(path, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error?.message || data.error || "请求失败 (" + r.status + ")");
+      return data;
+    }
+
+    function renderLogs(lines) {
+      const box = document.getElementById("logBox");
+      const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+      box.innerHTML = "";
+      if (!lines || !lines.length) {
+        box.textContent = "暂无运行日志。";
+        return;
+      }
+      for (const line of lines) {
+        const div = document.createElement("div");
+        if (line.includes("[ERR]")) div.className = "log-err";
+        else if (line.includes("[WARN]")) div.className = "log-warn";
+        else if (line.includes("出图成功")) div.className = "log-ok";
+        div.textContent = line;
+        box.appendChild(div);
+      }
+      if (atBottom) box.scrollTop = box.scrollHeight;
+    }
+
+    function applyState(s) {
+      latestState = s;
+      const cfg = s.config || {};
+      document.getElementById("gwPortText").textContent = ":" + cfg.port;
+      document.getElementById("mcpPortText").textContent = ":" + cfg.flowMcpPort;
+      document.getElementById("urlVal").textContent = "http://" + cfg.host + ":" + cfg.port + "/";
+      document.getElementById("gwModeText").textContent =
+        (cfg.defaultDownloadQuality === "original" ? "默认 1K 极速" : "默认 2K 高清") + " · 写死 0 积分";
+      document.getElementById("outputPathHint").textContent = "输出目录: " + (s.outputRoot || "");
+
+      const mcpDot = document.getElementById("mcpDot");
+      const mcpText = document.getElementById("mcpText");
+      if (s.flowMcpAlive) {
+        mcpDot.className = "dot ok";
+        mcpText.textContent = "运行中";
+      } else {
+        mcpDot.className = "dot warn";
+        mcpText.textContent = "未就绪（按需拉起）";
+      }
+      document.getElementById("browserText").textContent = s.activeBrowser
+        ? s.activeBrowser.name
+        : "未检测到 Chrome/Edge";
+
+      const flowDot = document.getElementById("flowDot");
+      const flowText = document.getElementById("flowText");
+      const flowSub = document.getElementById("flowSub");
+      const fl = s.flow || {};
+      if (!s.flowMcpAlive) {
+        flowDot.className = "dot";
+        flowText.textContent = "待检测";
+        flowSub.textContent = "点击左侧按钮启动 Flow 窗口";
+      } else if (fl.error) {
+        flowDot.className = "dot warn";
+        flowText.textContent = "待连接窗口";
+        flowSub.textContent = fl.error;
+      } else if (!fl.signedIn || /\/about\b/i.test(fl.url || "")) {
+        flowDot.className = "dot warn";
+        flowText.textContent = "尚未登录";
+        flowSub.textContent = "请点「打开 Flow 浏览器」登录 Google 账号";
+      } else if (!fl.inProject) {
+        flowDot.className = "dot warn";
+        flowText.textContent = "已登录 · 未进项目";
+        flowSub.textContent = "请点「自动新建项目」或在 Flow 点进项目";
+      } else {
+        flowDot.className = "dot ok";
+        flowText.textContent = "已就绪 · 可生图";
+        flowSub.textContent = fl.url || "项目已打开";
+      }
+
+      const topDot = document.getElementById("topDot");
+      const topStatus = document.getElementById("topStatus");
+      if (s.activeRequest) {
+        topDot.className = "dot warn";
+        topStatus.textContent = "正在出图 (" + s.activeRequest.elapsedSec + "s)";
+      } else if (fl.signedIn && fl.inProject && !/\/about\b/i.test(fl.url || "")) {
+        topDot.className = "dot ok";
+        topStatus.textContent = "就绪 · 待命中";
+      } else {
+        topDot.className = "dot warn";
+        topStatus.textContent = "等待 Flow 登录/进项目";
+      }
+
+      if (!dirtyForm) {
+        document.getElementById("cfgQuality").value = cfg.defaultDownloadQuality || "upscaled";
+        document.getElementById("cfgPauseMin").value = cfg.pauseMinSeconds ?? 5;
+        document.getElementById("cfgPauseMax").value = cfg.pauseMaxSeconds ?? 15;
+        document.getElementById("cfgProject").value = cfg.flowProjectName || "FlowBridgeNB3";
+        document.getElementById("cfgAutostart").checked = Boolean(s.autostart?.enabled);
+        document.getElementById("cfgCloseBrowser").checked = Boolean(cfg.closeBrowserOnExit);
+
+        const sel = document.getElementById("cfgBrowser");
+        sel.innerHTML = "";
+        const optAuto = document.createElement("option");
+        optAuto.value = "";
+        optAuto.textContent = "自动优先探测（" + (s.activeBrowser ? s.activeBrowser.name : "未检测到") + "）";
+        sel.appendChild(optAuto);
+        for (const b of s.browsers || []) {
+          const opt = document.createElement("option");
+          opt.value = b.path;
+          opt.textContent = b.name + " (" + b.path + ")";
+          sel.appendChild(opt);
+        }
+        sel.value = cfg.customBrowserPath || "";
+      }
+
+      renderLogs(s.recentLogs || []);
+      document.getElementById("lastRefreshText").textContent = "更新于 " + new Date().toLocaleTimeString();
+    }
+
+    async function refreshState(checkFlow = false) {
+      try {
+        const s = await api("/api/panel/state" + (checkFlow ? "?probe=1" : ""));
+        applyState(s);
+      } catch (e) {
+        document.getElementById("topDot").className = "dot err";
+        document.getElementById("topStatus").textContent = "网关已断开";
+      }
+    }
+
+    for (const id of ["cfgQuality", "cfgBrowser", "cfgPauseMin", "cfgPauseMax", "cfgProject", "cfgCloseBrowser"]) {
+      document.getElementById(id).addEventListener("change", () => { dirtyForm = true; });
+    }
+
+    document.getElementById("cfgAutostart").addEventListener("change", async (ev) => {
+      const enabled = ev.target.checked;
+      try {
+        await api("/api/panel/autostart", "POST", { enabled });
+        showToast(enabled ? "已开启开机自动静默启动" : "已取消开机自启");
+      } catch (e) {
+        ev.target.checked = !enabled;
+        showToast("设置自启失败: " + e.message);
+      }
+    });
+
+    document.getElementById("btnSaveCfg").addEventListener("click", async () => {
+      try {
+        await api("/api/panel/config", "POST", {
+          defaultDownloadQuality: document.getElementById("cfgQuality").value,
+          customBrowserPath: document.getElementById("cfgBrowser").value,
+          pauseMinSeconds: Number(document.getElementById("cfgPauseMin").value),
+          pauseMaxSeconds: Number(document.getElementById("cfgPauseMax").value),
+          flowProjectName: document.getElementById("cfgProject").value,
+          closeBrowserOnExit: document.getElementById("cfgCloseBrowser").checked,
+        });
+        dirtyForm = false;
+        showToast("设置已保存并立即生效");
+        refreshState(false);
+      } catch (e) {
+        showToast("保存失败: " + e.message);
+      }
+    });
+
+    document.getElementById("btnOpenFlow").addEventListener("click", async () => {
+      try {
+        showToast("正在唤起独立 Flow 浏览器...");
+        await api("/api/panel/open-flow", "POST", {});
+        showToast("已打开独立 Flow 浏览器窗口");
+        setTimeout(() => refreshState(true), 1500);
+      } catch (e) {
+        showToast("唤起失败: " + e.message);
+      }
+    });
+
+    document.getElementById("btnNewProject").addEventListener("click", async () => {
+      try {
+        showToast("正在 Flow 中创建项目...");
+        await api("/api/panel/new-project", "POST", {});
+        showToast("已在 Flow 中新建并打开项目");
+        refreshState(true);
+      } catch (e) {
+        showToast("创建失败: " + e.message);
+      }
+    });
+
+    document.getElementById("btnOpenOutput").addEventListener("click", async () => {
+      try {
+        await api("/api/panel/open-output", "POST", {});
+      } catch (e) {
+        showToast("打开目录失败: " + e.message);
+      }
+    });
+
+    document.getElementById("btnRefresh").addEventListener("click", () => {
+      dirtyForm = false;
+      refreshState(true);
+      showToast("状态已刷新");
+    });
+
+    document.getElementById("btnCleanRefs").addEventListener("click", async () => {
+      try {
+        const r = await api("/api/panel/clean-refs", "POST", {});
+        showToast("已清理 " + (r.removed || 0) + " 个临时参考图文件");
+      } catch (e) {
+        showToast("清理失败: " + e.message);
+      }
+    });
+
+    document.getElementById("btnShutdown").addEventListener("click", async () => {
+      if (!confirm("确定要彻底退出 FlowBridge 并关闭 8787 / 8788 本地监听服务吗？")) return;
+      try {
+        await api("/api/panel/shutdown", "POST", {});
+        showToast("正在彻底关闭所有后台进程...");
+        setTimeout(() => window.close(), 800);
+      } catch (e) {
+        showToast("退出指令已发送");
+      }
+    });
+
+    refreshState(true);
+    setInterval(() => refreshState(false), 3000);
+  </script>
+</body>
+</html>

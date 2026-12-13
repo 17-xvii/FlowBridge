@@ -1,0 +1,99 @@
+# FlowBridge
+
+**把 Google Flow 的 Nano Banana 3（0 积分生图 / 2K 放大）封装成标准 Gemini / OpenAI 本地 API 的 Windows 托盘工具。**
+
+无需付费 API Key，不经第三方中转服务器，完全运行在你自己的电脑本地——打开即用、常驻右下角系统托盘、无黑框、右键彻底退出释放全部端口，适配所有支持自定义 **Base URL + API Key** 的 AI 绘画、修图与对话客户端。
+
+---
+
+## 核心特性
+
+- **零黑框 Windows 系统托盘常驻**：原生 `.NET` 托盘宿主（`FlowBridge.exe`，约 22 KB），关闭控制面板后静默常驻右下角；内置 Windows **Job Object** 进程组管理，点 **「彻底退出」** 自动连根清理 `8787` / `8788` 全部子进程与监听端口，不留僵尸进程。
+- **双协议全兼容（通用适配各类客户端）**：
+  - **Gemini 原生格式**：`POST /v1beta/models/:model:generateContent` & `:streamGenerateContent`（支持多张参考图垫图 / 修图、`aspectRatio`、`imageSize`）
+  - **OpenAI 兼容格式**：`POST /v1/images/generations`、`POST /v1/images/edits`、`POST /v1/chat/completions`（含流式 SSE）、`GET /v1/models`、`GET /v1beta/models` 及常见中转站余额探活接口
+  - **三种认证方式全放行**：`Authorization: Bearer ...`、`?key=...`、`x-goog-api-key`
+- **专为修图/生图深度优化**：
+  - 写死 `max_credits: 0`，**绝不误扣**你的 Google Flow 视频积分；
+  - 自动读取参考图真实宽高像素，智能匹配 **Nano Banana 3 全部 14 种长宽比**（减少贴回变形）；
+  - 通过 `insertText` 直接写入提示词，**100% 保留原始字符（包含正则/滑块使用的半角 `@` 等符号）**，绝不触发 Flow 网页端 `@` 资源搜索弹窗；
+  - 默认 **2K 高清放大下载（0 积分）**，可在控制面板一键切换 **1K 极速模式**。
+- **开箱即用 & 可视化中文控制面板**：
+  - 自动探测本机 **Chrome / Microsoft Edge / Brave**（使用独立隔离配置目录 `~/.flow-mcp/chrome-profile`，不影响日常浏览器，重启电脑不掉登录）；
+  - 控制面板支持一键复制接入参数、在线切换画质/冷却间隔、**一键开关开机自动静默启动**、实时查看运行日志与一键打开出图目录。
+
+---
+
+## 架构简图
+
+```text
+任意支持自定义 URL + API Key 的软件
+（修图轮椅 V7 / Cherry Studio / ChatBox / ComfyUI / PS 插件 / 脚本等）
+        │
+        │  Gemini API (/v1beta/models/...:generateContent)
+        │  或 OpenAI API (/v1/images/*, /v1/chat/completions)
+        ▼
+FlowBridge.exe（Windows 托盘宿主 · Job Object 进程托管）
+  ├── app/server.mjs       (http://127.0.0.1:8788 · 双协议网关 + 中文控制面板)
+  └── app/flow-daemon.mjs  (http://127.0.0.1:8787 · 基于 GTAI-1/flow-mcp 内核)
+        │
+        │  Chrome DevTools Protocol (127.0.0.1:9333 · 独立隔离浏览器配置)
+        ▼
+Google Flow (https://flow.google.com/?hl=en · Nano Banana 3 · 0 积分)
+```
+
+---
+
+## 快速开始（推荐：直接下载绿色免装包）
+
+> **无需安装 Node.js、Git 或任何开发环境**，仅需 Windows 10/11 以及已安装的 Chrome / Edge / Brave 浏览器。
+
+1. 前往本仓库 **[Releases](https://github.com/arr1chino/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.0.0-win-portable.zip`。
+2. 解压到**非 OneDrive 同步目录**（例如 `D:\FlowBridge`）。
+3. 双击运行 **`FlowBridge.exe`**：
+   - 首次运行会自动弹出独立的深色中文控制面板，右下角托盘出现 `FB` 图标。
+4. 点击控制面板上的 **「打开 Flow 浏览器 / 去登录」**：
+   - 在弹出的独立干净浏览器窗口中登录你自己的 Google 账号（免费号每日约 20 张 1K；Google AI Pro 会员每日约 150 张 1K + 75 张 2K），并新建或点进任意一个 Flow 项目。
+   - **首次上传参考图**时，Flow 会弹出一次 `Rights to use this image` 版权确认弹窗，点击 **`I agree`** 后以后不再弹出。
+5. 在你的软件里填写接入参数：
+
+| 配置项 | 填写内容 |
+| :--- | :--- |
+| **接口地址（Base URL）** | `http://127.0.0.1:8788/` |
+| **接口密钥（API Key）** | 任意填写，例如 `sk-flow-local` |
+| **修图轮椅 V7 推荐设置** | 生图接口格式：`Gemini 生图格式` · 密钥验证方式：`标准 Bearer (中转站通用)` · 模型任选 NB3 / Gemini 图像模型 |
+| **其他通用客户端** | 支持 Gemini `/v1beta` 与 OpenAI `/v1` 双协议，任意常见模型名均自动路由至最新 Nano Banana 3 |
+
+---
+
+## 从源码构建（开发者）
+
+前置要求：Windows 10/11、Node.js 22+（系统自带 `.NET Framework 4.x` 的 `csc.exe`，无需安装 Visual Studio）。
+
+```bat
+:: 1. 克隆本仓库
+git clone https://github.com/arr1chino/FlowBridge.git
+cd FlowBridge
+
+:: 2. 运行一键构建脚本（自动拉取并编译 flow-mcp 内核 + 编译 FlowBridge.exe）
+build.cmd
+```
+
+---
+
+## 常见问题
+
+- **为什么单张出图需要几十秒？**
+  底层通过真实浏览器操作 Google Flow 网页完成上传、排队出图与 2K 放大下载，属于串行拟人节奏（可在面板调低冷却间隔或切换 1K 极速模式，但建议保留合理间隔以保护账号）。
+- **如何开启开机自启？**
+  在控制面板勾选 **「开机自动静默启动」**（或右键托盘图标勾选），软件会在当前用户的 Windows `Startup` 文件夹创建带 `--silent` 参数的快捷方式，开机后无感缩在右下角托盘，不弹窗打扰。
+- **如何确保彻底关闭无残留？**
+  右键右下角 `FB` 托盘图标 → 点击 **「彻底退出（关闭所有监听）」**（或点面板底部红色退出按钮），托盘宿主会立刻释放 Job Object 并终止 `8787` / `8788` 全部子进程。
+
+---
+
+## 开源协议与声明
+
+- 本项目基于 **ISC License** 开源，详见 [LICENSE](LICENSE)。
+- 底层 Google Flow 驱动内核基于开源项目 [GTAI-1/flow-mcp](https://github.com/GTAI-1/flow-mcp)（ISC License），特此致谢。
+- **免责声明**：本工具仅作为个人学习与本地工作流效率辅助使用，所有账号登录态与生成数据均保存在用户本地电脑，不上传任何第三方服务器。请合理控制请求频率，遵守 Google 服务条款。
