@@ -36,6 +36,7 @@ import {
   recordGeneratedImages,
   resetTodayUsage,
 } from "./account-quota.mjs";
+import { inspectFlowDialogsViaCdp, resolveFlowDialogsViaCdp } from "./flow-onboarding.mjs";
 
 const APP_VERSION = "1.2.0";
 
@@ -588,11 +589,16 @@ async function probeFlowQuick(force = false) {
     const isAbout = /\/about\b/i.test(url) || /accounts\.google\.com/i.test(url);
     const inProject = /\/project\//i.test(url);
     const signedIn = Boolean(page) && !isAbout;
-    lastFlowProbe = { checkedAt: Date.now(), flow: { signedIn, inProject, url } };
+    let pendingDialogs = [];
+    if (signedIn && getInFlightImageCount() === 0) {
+      const scan = await inspectFlowDialogsViaCdp(CDP_PORT);
+      if (scan.checked) pendingDialogs = scan.dialogs || [];
+    }
+    lastFlowProbe = { checkedAt: Date.now(), flow: { signedIn, inProject, url, pendingDialogs } };
 
-    // 首次登录进项目（或缓存已超 30 分钟）且队列空闲时，后台自动静默读取一次账号会员档位
+    // 首次登录进项目（且页面无阻挡协议弹窗、缓存超 30 分钟）且队列空闲时，后台自动静默读取一次账号会员档位
     const stale = !accountState.detectedAt || Date.now() - Date.parse(accountState.detectedAt) > 30 * 60_000;
-    if (signedIn && inProject && (accountState.tier === "unknown" || stale) && getInFlightImageCount() === 0) {
+    if (signedIn && inProject && pendingDialogs.length === 0 && (accountState.tier === "unknown" || stale) && getInFlightImageCount() === 0) {
       refreshAccountTier(false).catch(() => {});
     }
 
@@ -617,6 +623,16 @@ async function ensureFlowSignedInAndProject() {
   if (!flow.inProject) {
     log("INFO", "Flow 已登录但未进项目，自动创建项目...", { project: config.flowProjectName });
     await callFlowApi("new_project", { title: config.flowProjectName || "FlowBridgeNB3" });
+  }
+  // 生图前自动检查并清理可能阻挡操作的 Flow 协议/欢迎弹窗；无法自动处理的立刻置顶浏览器提醒
+  const preCheck = await resolveFlowDialogsViaCdp(CDP_PORT).catch(() => null);
+  if (preCheck?.dismissed?.length) {
+    log("INFO", `生图前已自动点掉 ${preCheck.dismissed.length} 个 Flow 协议/引导弹窗`, { dismissed: preCheck.dismissed });
+  }
+  if (preCheck && !preCheck.clean && preCheck.remaining?.length) {
+    await bringFlowBrowserToFront().catch(() => {});
+    const titles = preCheck.remaining.map((d) => d.title).join(" / ");
+    throw new Error(`检测到 Google Flow 存在需要手动确认的协议弹窗（${titles}），已自动为你弹出独立 Flow 浏览器，请点完同意后再重试。`);
   }
 }
 
@@ -1320,6 +1336,32 @@ const server = createServer(async (req, res) => {
       lastFlowProbe.checkedAt = 0;
       log("INFO", "已唤起独立 Flow 浏览器", result);
       return sendJson(res, 200, { ok: true, ...result });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/check-dialogs") {
+      if (getInFlightImageCount() > 0 || runningBatches.size > 0) {
+        return sendJson(res, 409, { error: "当前正在出图，请等待当前批次完成后再检查协议弹窗。" });
+      }
+      const resDialogs = await resolveFlowDialogsViaCdp(CDP_PORT);
+      lastFlowProbe.checkedAt = 0;
+      let broughtBrowserToFront = false;
+      if (resDialogs.dismissed.length > 0) {
+        log("INFO", `已自动点掉 ${resDialogs.dismissed.length} 个 Google Flow 协议/引导弹窗`, { dismissed: resDialogs.dismissed });
+      }
+      if (!resDialogs.clean && resDialogs.remaining.length > 0) {
+        await bringFlowBrowserToFront().catch(() => {});
+        broughtBrowserToFront = true;
+        log("WARN", "检测到需人工确认的 Flow 协议弹窗，已自动置顶独立浏览器提醒用户点击", {
+          remaining: resDialogs.remaining.map((d) => d.title),
+        });
+      } else if (resDialogs.signedIn && resDialogs.inProject && accountState.tier === "unknown") {
+        refreshAccountTier(false).catch(() => {});
+      }
+      return sendJson(res, 200, {
+        ...resDialogs,
+        needsManualAction: !resDialogs.clean,
+        broughtBrowserToFront,
+      });
     }
 
     if (req.method === "POST" && pathname === "/api/panel/new-project") {

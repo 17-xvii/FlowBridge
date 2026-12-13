@@ -28,11 +28,8 @@ if not exist "runtime\flow-mcp\dist\core.js" (
     "Invoke-WebRequest -Uri 'https://github.com/GTAI-1/flow-mcp/archive/refs/heads/main.zip' -OutFile $zip -UseBasicParsing; " ^
     "Expand-Archive -Path $zip -DestinationPath $tmp -Force; " ^
     "Move-Item (Join-Path $tmp 'flow-mcp-main') $dst; " ^
-    "Remove-Item -Force $zip; Remove-Item -Recurse -Force $tmp; " ^
-    "$flowTs = Join-Path $dst 'src\flow.ts'; " ^
-    "$content = Get-Content $flowTs -Raw -Encoding UTF8; " ^
-    "$content = $content -replace 'await page\.keyboard\.type\(prompt\.replace\(/\\s\*\\n\+\\s\*/g, \" \"\)\.trim\(\), \{ delay: 8 \}\);', 'await page.keyboard.insertText(prompt.replace(/\s*\n+\s*/g, \" \").trim());'; " ^
-    "[System.IO.File]::WriteAllText($flowTs, $content, [System.Text.UTF8Encoding]::new($false));"
+    "Remove-Item -Force $zip; Remove-Item -Recurse -Force $tmp"
+  node app\patch-flow-mcp.mjs
   pushd runtime\flow-mcp
   call npm install
   call npm run build

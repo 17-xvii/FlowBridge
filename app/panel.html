@@ -934,7 +934,7 @@
             <div class="step-item" id="stepFlow">
               <div class="step-num" id="stepFlowNum">2</div>
               <div class="step-meta">
-                <div class="step-title">Flow 浏览器与项目</div>
+                <div class="step-title">Flow 登录与协议确认</div>
                 <div class="step-sub" id="stepFlowSub">等待登录</div>
               </div>
             </div>
@@ -966,6 +966,15 @@
                 <span class="section-desc" id="setupUnlockText">最高解锁：--</span>
               </div>
 
+              <!-- 检测到未处理的 Flow 协议/引导弹窗时自动亮起强提醒 -->
+              <div class="notice-bar warn" id="dialogAlertBar" style="display: none; margin-top: 0; margin-bottom: 12px;">
+                <span id="dialogAlertText">检测到 Google Flow 有未确认的协议弹窗，不点掉会导致生图超时。</span>
+                <div class="btn-row" style="flex-shrink: 0;">
+                  <button class="sm primary" id="btnAutoDismissDialogs">尝试自动帮我点掉</button>
+                  <button class="sm" id="btnOpenFlowManual">打开窗口手动点</button>
+                </div>
+              </div>
+
               <div class="form-grid-2" style="margin-bottom: 12px;">
                 <div class="field">
                   <label>驱动浏览器（独立隔离目录，不影响日常浏览器）</label>
@@ -979,9 +988,13 @@
 
               <div class="btn-row">
                 <button class="primary" id="btnOpenFlow">打开 Flow 浏览器 / 去登录</button>
+                <button id="btnCheckDialogs">检查并清理 Flow 协议</button>
                 <button id="btnNewProject">自动新建 Flow 项目</button>
                 <button id="btnDetectAccountSetup">检测账号档位</button>
                 <button id="btnRefreshSetup">刷新状态</button>
+              </div>
+              <div class="section-desc" id="dialogGuardHint" style="margin-top: 9px;">
+                首次协议防卡死保障：配置页会自动检测 Flow 欢迎与条款弹窗并尝试代点；首次传图如弹出 <code>Rights to use this image</code>，底层也会自动点 <code>I agree</code>（点不掉时将立刻置顶浏览器提醒你手动确认）。
               </div>
             </div>
           </div>
@@ -1636,6 +1649,18 @@
       document.getElementById("mcpText").textContent = s.flowMcpAlive ? "已就绪" : "未就绪";
       document.getElementById("browserText").textContent = s.activeBrowser ? s.activeBrowser.name : "未检测到浏览器";
 
+      const pendingDialogs = Array.isArray(fl.pendingDialogs) ? fl.pendingDialogs : [];
+      const hasBlockingDialog = pendingDialogs.length > 0;
+      const alertBar = document.getElementById("dialogAlertBar");
+      const alertText = document.getElementById("dialogAlertText");
+      if (hasBlockingDialog) {
+        const titles = pendingDialogs.map((d) => "「" + (d.title || "协议弹窗") + "」").join("、");
+        alertBar.style.display = "flex";
+        alertText.innerHTML = "<b>检测到 " + pendingDialogs.length + " 个未处理的 Flow 协议/引导弹窗：</b>" + escapeHtml(titles) + "，请点掉后再开始生图。";
+      } else {
+        alertBar.style.display = "none";
+      }
+
       // Flow 状态（配置页与运行页同步）
       let flowDotClass = "dot";
       let flowTitle = "待检测";
@@ -1653,13 +1678,17 @@
         flowDotClass = "dot warn";
         flowTitle = "尚未登录 Google";
         flowDesc = "请点「打开 Flow 浏览器 / 去登录」";
+      } else if (hasBlockingDialog) {
+        flowDotClass = "dot warn";
+        flowTitle = "有待确认协议弹窗";
+        flowDesc = "请点「检查并清理 Flow 协议」自动处理，或在 Flow 窗口手动点掉";
       } else if (!fl.inProject) {
         flowDotClass = "dot warn";
         flowTitle = "已登录 · 未进项目";
         flowDesc = "请点「自动新建 Flow 项目」";
       } else {
         flowDotClass = "dot ok";
-        flowTitle = "已就绪 · 可生图";
+        flowTitle = "已就绪 · 协议正常";
         flowDesc = fl.url || "Flow 项目已打开";
         flowReady = true;
       }
@@ -1673,7 +1702,12 @@
 
       // 板块一三步准备度
       setStepState("stepSvc", s.flowMcpAlive ? "done" : "warn", s.flowMcpAlive ? "网关 :" + ports.port + " · 内核 :" + ports.flowMcpPort + " 正常" : "等待内核就绪", 1);
-      setStepState("stepFlow", flowReady ? "done" : "warn", flowReady ? "已登录并打开项目" : flowTitle, 2);
+      setStepState(
+        "stepFlow",
+        flowReady ? "done" : "warn",
+        flowReady ? "已登录 · 无阻挡协议弹窗" : (hasBlockingDialog ? "发现 " + pendingDialogs.length + " 个未点协议弹窗" : flowTitle),
+        2,
+      );
       const tierDetected = acc.tier && acc.tier !== "unknown";
       setStepState("stepTier", tierDetected ? "done" : "", tierDetected ? (acc.spec.badge + " · " + acc.spec.maxResolutionLabel) : "登录后自动识别", 3);
 
@@ -1856,7 +1890,7 @@
       }
     });
 
-    document.getElementById("btnOpenFlow").addEventListener("click", async () => {
+    async function openFlowBrowser() {
       try {
         showToast("正在唤起独立 Flow 浏览器...");
         await api("/api/panel/open-flow", "POST", {});
@@ -1865,7 +1899,41 @@
       } catch (e) {
         showToast("唤起失败: " + e.message);
       }
-    });
+    }
+    document.getElementById("btnOpenFlow").addEventListener("click", openFlowBrowser);
+    document.getElementById("btnOpenFlowManual").addEventListener("click", openFlowBrowser);
+
+    async function runCheckDialogs(btn) {
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "检测处理中...";
+      try {
+        const r = await api("/api/panel/check-dialogs", "POST", {});
+        const dismissedCount = (r.dismissed || []).length;
+        const remainList = r.remaining || [];
+        if (r.clean) {
+          const msg = dismissedCount > 0
+            ? "已自动帮您点掉 " + dismissedCount + " 个 Flow 协议弹窗，当前页面干净可生图！"
+            : "检查通过：当前 Flow 页面没有未确认的协议弹窗。";
+          showToast(msg);
+          document.getElementById("dialogGuardHint").textContent = "✓ " + msg;
+        } else {
+          const titles = remainList.map((d) => "「" + (d.title || "未命名弹窗") + "」").join("、");
+          const warnMsg = "仍有 " + remainList.length + " 个弹窗无法自动处理（" + titles + "），已自动弹出 Flow 浏览器，请在浏览器里手动点完同意后再点「刷新状态」！";
+          showToast(warnMsg);
+          document.getElementById("dialogAlertBar").style.display = "flex";
+          document.getElementById("dialogAlertText").innerHTML = "<b>需要你手动点击确认：</b>" + escapeHtml(warnMsg);
+        }
+        refreshState(true);
+      } catch (e) {
+        showToast("协议检查失败: " + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    }
+    document.getElementById("btnCheckDialogs").addEventListener("click", (e) => runCheckDialogs(e.currentTarget));
+    document.getElementById("btnAutoDismissDialogs").addEventListener("click", (e) => runCheckDialogs(e.currentTarget));
 
     document.getElementById("btnNewProject").addEventListener("click", async () => {
       try {
