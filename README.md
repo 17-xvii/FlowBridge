@@ -1,6 +1,6 @@
 # FlowBridge
 
-**把 Google Flow 的 Nano Banana 3 / 2.1 / 2 Lite（0 积分生图与 2K/4K/8K 放大）封装成标准 Gemini / OpenAI 本地 API 的 Windows 托盘工具。**
+**把 Google Flow（Nano Banana 3 / 2.1 / 2 Lite）与 Gemini 网页版（`gemini.google.com/image`）封装成标准 Gemini / OpenAI 本地 API 的 Windows 桌面托盘工具。**
 
 无需付费 API Key，不经第三方中转服务器，完全运行在你自己的电脑本地——打开即用、常驻右下角系统托盘、无黑框、右键彻底退出释放全部端口，适配所有支持自定义 **Base URL + API Key** 的 AI 绘画、修图与对话客户端。
 
@@ -8,15 +8,14 @@
 
 ## 核心特性
 
-- **原生深色 WebView2 桌面窗口 + 系统托盘常驻**：原生 `.NET` + WebView2 窗口（`FlowBridge.exe`，约 29 KB），支持 Windows 沉浸式深色标题栏、任务栏高清 `FB` 图标、极细暗色胶囊滚动条；点右上角 `×` 弹出 **A. 彻底退出软件 / B. 隐藏到托盘** 二选一弹窗；内置 Windows **Job Object** 进程组管理，彻底退出时自动连根清理 `8787` / `8788` 全部子进程与端口，不留僵尸进程。
-- **三款 Flow 模型暴露与真实切换**：`/v1/models` 和 `/v1beta/models` 首位直接返回 **`nano-banana-3`**、**`nano-banana-2.1`**、**`nano-banana-2-lite`**（及 Gemini/OpenAI 兼容别名）。在客户端点「测试连接 / 拉取模型」即可读出并在软件内直接切换；选中 `Nano Banana 2 Lite` 时，非常规长宽比会自动安全回落到其支持的 5 种经典比例。
-- **会员档位自动识别 + 分辨率按权限解锁 + 每日额度进度条**：
-  - 登录 Google 账号进入 Flow 项目后，后台自动通过 CDP 读取你的账号档位（**Free / Plus / Pro / Ultra**）与剩余视频积分（不保存个人姓名或邮箱）；
-  - 按实际权限自动锁定或解锁可用分辨率：**Free / Plus / Pro** 自动锁至最高 **2K**（面板 4K/8K 置灰禁用，客户端请求 4K/8K 时自动平滑降级 2K）；检测到 **Google AI Ultra** 时自动全解锁 **4K / 8K 超分**；
-  - 内置本地每日计费账本与可视化进度条：仅统计成功出图（失败或安全拦截不计次），直观显示今日各分辨率剩余参考额度、各模型使用分布及估算省下的官方 API 费用。
-- **全软件通用的 4 并发监听与 x4 自动合并**：在本地 HTTP 网关层实时监控并发（对修图轮椅、PS 插件、Cherry Studio、ChatBox 及所有接入 `127.0.0.1:8788` 的客户端通用）：
-  - 短窗口（1.4s）内同图同提示词连发 2～4 张，自动合并成 **1 次 Flow `x2/x3/x4` 并行出图**，提速 3～4 倍且只传一次参考图；
-  - 检测到单次 `n ≥ 5` 或同时涌入 **≥ 5 张并发**，自动压成最多 **4 张**并拦截超出请求。
+- **四板块原生桌面 UI + 黑夜 / 明亮 / 跟随系统双主题**：全新拆分为 **「配置 / 运行 / 设置 / 使用须知」** 四大板块，原生 `.NET` + WebView2 窗体同步切换 Windows DWM 标题栏深浅色；关键操作（清零计数、清理临时图、恢复默认、彻底退出）均带主题确认弹窗，隐藏到托盘一键直达；内置 Windows **Job Object** 进程组托管，彻底退出零残留。
+- **双渠道自由切换与自动兜底（Flow 主力 + Gemini 网页版备用）**：
+  - 共享同一个独立隔离浏览器登录态，无需二次登录；
+  - 支持在「运行」页一键切换 **Flow 优先·撞限自动切 Gemini 兜底** / **仅用 Flow** / **仅用 Gemini 网页版**；
+  - **Flow 今日统计**（记录经本软件出图张数，写死 `max_credits: 0` 绝不扣视频积分）+ **Gemini 网页版实时用量**（直读官网 `/usage` 全端真实 5 小时窗口与周上限百分比，同步水印开关状态）。
+- **Flow 首次协议弹窗自动检测、代点与手动提醒**：配置页实时扫描 Flow 欢迎/条款/引导弹窗并一键自动勾选点掉（严格黑名单防误点登出/删除）；底层上传参考图自动点击首次 `Rights to use this image`（`I agree`），若遇无法自动点掉的特殊弹窗立刻置顶浏览器提醒用户手动确认。
+- **自定义出图文件夹与磁盘自动清理保护**：支持原生 Windows 选文件夹自定义出图目录；可自由调整保留上限（默认 **10 GB**，最低不得小于 **1 GB**，小于 1 GB 弹窗拦截），超出上限自动按时间清理最旧出图，磁盘剩余不足 1 GB 自动预警。
+- **三款 Flow 模型直出 + 会员自动解锁画质 + 全软件通用 4 并发调度**：`/v1/models` 与 `/v1beta/models` 首位暴露 `nano-banana-3`、`nano-banana-2.1`、`nano-banana-2-lite`；登录后自动识别 Free / Plus / Pro / Ultra 档位锁/解锁 2K/4K/8K；短窗口同图 2～4 张自动合并 Flow `x2/x3/x4` 提速，≥5 张自动压回 4 张。
 - **请求尺寸全链路监听 & 修图深度优化**：
   - 写死 `max_credits: 0`，**绝不误扣**你的 Google Flow 视频积分；
   - 优先采用客户端显式指定的 `aspectRatio` / `size`；未指定时自动读取参考图真实宽高像素，智能匹配 **Nano Banana 3 全部 14 种长宽比**，并在控制面板实时展示「客户端请求 → 参考图实测像素 → Flow 实际比例 → 回传像素」全链路追踪；
@@ -67,7 +66,7 @@ Google Flow (https://flow.google.com/?hl=en · Nano Banana 3 · 0 积分)
 
 > **无需安装 Node.js、Git 或任何开发环境**，仅需 Windows 10/11 以及已安装的 Chrome / Edge / Brave 浏览器。
 
-1. 前往本仓库 **[Releases](https://github.com/arr1chino/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.2.0-win-portable.zip`。
+1. 前往本仓库 **[Releases](https://github.com/arr1chino/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.3.0-win-portable.zip`。
 2. 解压到**非 OneDrive 同步目录**（例如 `D:\FlowBridge`）。
 3. 双击运行 **`FlowBridge.exe`**：
    - 首次运行会自动弹出独立的深色中文控制面板，右下角托盘出现 `FB` 图标。

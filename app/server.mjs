@@ -37,8 +37,21 @@ import {
   resetTodayUsage,
 } from "./account-quota.mjs";
 import { inspectFlowDialogsViaCdp, resolveFlowDialogsViaCdp } from "./flow-onboarding.mjs";
+import {
+  archiveImageToOutputDir,
+  enforceOutputStorageLimit,
+  getEffectiveOutputDir,
+  getOutputStorageStats,
+} from "./storage-manager.mjs";
+import {
+  fetchGeminiWebUsageViaCdp,
+  generateViaGeminiWeb,
+  getGeminiWebInFlightCount,
+  loadGeminiUsageState,
+  mapAspectToGeminiWeb,
+} from "./gemini-web.mjs";
 
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.3.0";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
@@ -152,6 +165,9 @@ let lastFlowProbe = { checkedAt: 0, flow: {} };
 let accountState = loadAccountState();
 let accountDetectInFlight = null;
 let lastAccountDetectAttempt = 0;
+let geminiUsageState = loadGeminiUsageState();
+let geminiUsageInFlight = null;
+let lastGeminiUsageAttempt = 0;
 let lastSizeTrace = null;
 
 // ---------- 全局通用并发监控与同单合并（x2/x3/x4）状态 ----------
@@ -165,7 +181,7 @@ const concurrencyStats = {
 };
 
 function getInFlightImageCount() {
-  let n = 0;
+  let n = getGeminiWebInFlightCount();
   for (const b of pendingBatches.values()) n += b.totalImages;
   for (const b of runningBatches.values()) n += b.variants;
   return n;
@@ -572,6 +588,39 @@ async function refreshAccountTier(manual = false) {
   return accountDetectInFlight;
 }
 
+async function refreshGeminiUsage(manual = false) {
+  if (geminiUsageInFlight) return geminiUsageInFlight;
+  if (getInFlightImageCount() > 0 || runningBatches.size > 0 || pendingBatches.size > 0) {
+    if (manual) throw new Error("当前正在出图，请等待当前批次完成后再刷新 Gemini 网页版用量。");
+    return geminiUsageState;
+  }
+  const now = Date.now();
+  if (!manual && now - lastGeminiUsageAttempt < 90_000) return geminiUsageState;
+  lastGeminiUsageAttempt = now;
+
+  geminiUsageInFlight = (async () => {
+    try {
+      const detected = await fetchGeminiWebUsageViaCdp(CDP_PORT);
+      geminiUsageState = detected;
+      if (detected.available) {
+        log("INFO", "已同步 Gemini 网页版实时用量", {
+          currentPercent: detected.currentPercent,
+          weeklyPercent: detected.weeklyPercent,
+          watermarkOff: detected.watermarkOff,
+        });
+      }
+      return detected;
+    } catch (err) {
+      if (manual) throw err;
+      log("WARN", `读取 Gemini 网页版实时用量暂未成功: ${err instanceof Error ? err.message : String(err)}`);
+      return geminiUsageState;
+    } finally {
+      geminiUsageInFlight = null;
+    }
+  })();
+  return geminiUsageInFlight;
+}
+
 async function probeFlowQuick(force = false) {
   if (!force && Date.now() - lastFlowProbe.checkedAt < 8000) return lastFlowProbe.flow;
   if (!(await isFlowMcpAlive())) {
@@ -596,10 +645,14 @@ async function probeFlowQuick(force = false) {
     }
     lastFlowProbe = { checkedAt: Date.now(), flow: { signedIn, inProject, url, pendingDialogs } };
 
-    // 首次登录进项目（且页面无阻挡协议弹窗、缓存超 30 分钟）且队列空闲时，后台自动静默读取一次账号会员档位
+    // 首次登录进项目（且页面无阻挡协议弹窗、缓存超 30 分钟）且队列空闲时，后台自动静默读取一次账号会员档位与 Gemini 实时用量
     const stale = !accountState.detectedAt || Date.now() - Date.parse(accountState.detectedAt) > 30 * 60_000;
     if (signedIn && inProject && pendingDialogs.length === 0 && (accountState.tier === "unknown" || stale) && getInFlightImageCount() === 0) {
       refreshAccountTier(false).catch(() => {});
+    }
+    const gStale = !geminiUsageState.checkedAt || Date.now() - Date.parse(geminiUsageState.checkedAt) > 30 * 60_000;
+    if (signedIn && gStale && getInFlightImageCount() === 0) {
+      refreshGeminiUsage(false).catch(() => {});
     }
 
     return lastFlowProbe.flow;
@@ -730,13 +783,15 @@ async function executeFlowBatch({
       if (job.status === "done") {
         const files = (job.files || []).filter((f) => existsSync(f));
         if (!files.length) throw new Error(`任务 ${jobId} 完成但未找到落盘图片`);
-        const images = files.map((filePath) => {
-          const buf = readFileSync(filePath);
+        const targetOutDir = getEffectiveOutputDir(config);
+        const images = files.map((rawPath) => {
+          const finalPath = archiveImageToOutputDir(rawPath, targetOutDir, config.flowProjectName || "FlowBridgeNB3");
+          const buf = readFileSync(finalPath);
           const meta = inspectImageBuffer(buf);
           const serveName = `${Date.now()}-${randomBytes(4).toString("hex")}${meta.ext}`;
-          SERVED_FILES.set(serveName, filePath);
+          SERVED_FILES.set(serveName, finalPath);
           return {
-            filePath,
+            filePath: finalPath,
             serveName,
             mimeType: meta.mime,
             width: meta.width,
@@ -745,13 +800,20 @@ async function executeFlowBatch({
           };
         });
 
-        // 记入每日计费账本（仅成功出图计费，失败/拦截不计）
+        // 超过设定容量上限（默认 10 GB，最低不小于 1 GB）时自动按时间清理最旧出图
+        const cleanRes = enforceOutputStorageLimit(config);
+        if (cleanRes.cleanedCount > 0) {
+          log("INFO", `出图目录超出 ${config.maxOutputStorageGb} GB 上限，已自动清理 ${cleanRes.cleanedCount} 张旧图（释放 ${cleanRes.freedMb} MB）`);
+        }
+
+        // 记入 Flow 本地今日出图统计（仅成功出图计次，失败/拦截不计）
         recordGeneratedImages({ modelName: flowModel, quality: finalQuality, images });
 
         // 更新最近一次尺寸与模型全链路追踪记录
         const outDims = images.map((i) => `${i.width || "?"}×${i.height || "?"}`).join(", ");
         lastSizeTrace = {
           time: new Date().toLocaleTimeString("zh-CN", { hour12: false }),
+          engine: "Google Flow",
           clientModel: clientModel || "(未指定)",
           flowModel,
           requestedAspectRaw: requestedAspectRaw || "未指定（按参考图比例）",
@@ -785,8 +847,90 @@ async function executeFlowBatch({
   }
 }
 
+function shouldFallbackToGeminiWeb(err) {
+  if (err instanceof BridgeHttpError) return false;
+  const msg = String(err instanceof Error ? err.message : err || "");
+  if (/尚未登录|未登录|policy grounds|需要手动确认的协议弹窗/i.test(msg)) return false;
+  return /limit|quota|rate|daily|exhaust|failed|timeout|超时|上限|失败|未在.*运行/i.test(msg);
+}
+
+async function executeGeminiWebBatch({
+  prompt,
+  refFiles = [],
+  refMeta = [],
+  aspectRatio,
+  clientModel = "",
+  requestedAspectRaw = "",
+  requestedSizeRaw = "",
+  variants = 1,
+  isFallback = false,
+}) {
+  cleanupOldRefs(false);
+  const safeCount = Math.max(1, Math.min(MAX_FLOW_CONCURRENCY, variants));
+  const targetOutDir = getEffectiveOutputDir(config);
+  const mappedAspect = mapAspectToGeminiWeb(aspectRatio);
+  const aspectDowngradedNote =
+    aspectRatio && aspectRatio !== mappedAspect
+      ? `Gemini 网页版仅支持 5 种比例，已将 ${aspectRatio} 自动匹配为 ${mappedAspect}`
+      : "";
+  const refDims = refMeta
+    .slice(0, 3)
+    .map((m) => (m?.width && m?.height ? `${m.width}×${m.height}` : "未知"))
+    .join(", ");
+
+  const results = [];
+  for (let i = 0; i < safeCount; i++) {
+    const img = await generateViaGeminiWeb({
+      cdpPort: CDP_PORT,
+      prompt,
+      refFiles: refFiles.slice(0, 3),
+      aspectRatio: mappedAspect,
+      outputDir: targetOutDir,
+      timeoutSec: config.waitTimeoutSeconds || 240,
+      inspectImageBuffer,
+      onLog: log,
+    });
+    const serveName = `${Date.now()}-${randomBytes(4).toString("hex")}${inspectImageBuffer(Buffer.from(img.base64, "base64")).ext}`;
+    SERVED_FILES.set(serveName, img.filePath);
+    results.push({ ...img, serveName });
+  }
+
+  const cleanRes = enforceOutputStorageLimit(config);
+  if (cleanRes.cleanedCount > 0) {
+    log("INFO", `出图目录超出 ${config.maxOutputStorageGb} GB 上限，已自动清理 ${cleanRes.cleanedCount} 张旧图（释放 ${cleanRes.freedMb} MB）`);
+  }
+
+  const outDims = results.map((i) => `${i.width || "?"}×${i.height || "?"}`).join(", ");
+  lastSizeTrace = {
+    time: new Date().toLocaleTimeString("zh-CN", { hour12: false }),
+    engine: isFallback ? "Gemini 网页版（Flow 兜底）" : "Gemini 网页版",
+    clientModel: clientModel || "(未指定)",
+    flowModel: "Gemini Web (Nano Banana)",
+    requestedAspectRaw: requestedAspectRaw || "未指定（按参考图比例）",
+    requestedSizeRaw: requestedSizeRaw || "自适应 1K~2K",
+    refDimensions: refDims || "无参考图",
+    mappedAspect,
+    aspectDowngradedNote,
+    qualityRequested: "auto",
+    qualityApplied: "auto",
+    qualityDowngradedNote: isFallback ? "Google Flow 触发限额或异常，已自动切换 Gemini 网页版完成兜底出图" : "",
+    outputDimensions: outDims,
+    variants: results.length,
+  };
+
+  log("INFO", `Gemini 网页版出图成功 (x${results.length})`, {
+    fallback: isFallback,
+    mappedAspect,
+    outputs: results.map((i) => ({ file: basename(i.filePath), size: `${i.width}x${i.height}` })),
+  });
+
+  // 出图后异步同步官方 /usage 实时百分比
+  refreshGeminiUsage(false).catch(() => {});
+  return results;
+}
+
 /**
- * 通用智能并发调度器（对所有接入 127.0.0.1:8788 的软件与插件生效）：
+ * 通用智能并发调度器（支持方案一三模式引擎切换：Flow 优先兜底 / 仅 Flow / 仅 Gemini 网页版）：
  * 1. 单次请求带 n>=5 / candidateCount>=5 -> 自动压成 4 张
  * 2. 短窗口（默认 1.4s）内同图+同提示词+同模型并发 2~4 张 -> 自动合并为 1 次 Flow x2/x3/x4 提速
  * 3. 同批或全局活跃并发 >= 5 张（开启 enforceMaxConcurrency 时）-> 自动压至 4 张，超出拦截并给清晰中文提示
@@ -813,10 +957,26 @@ function generateViaFlow({
     reqCount = MAX_FLOW_CONCURRENCY;
   }
 
-  const flowModel = resolveFlowModel(requestedModel, config.defaultModel);
   const refSlice = refEntries.slice(0, 3);
   const refFiles = refSlice.map((r) => r.filePath);
   const refMeta = refSlice.map((r) => ({ width: r.width, height: r.height }));
+
+  // 若面板切换为「仅用 Gemini 网页版」，直接走 Gemini 网页版串行出图通道
+  if (config.engineMode === "gemini_web_only") {
+    return executeGeminiWebBatch({
+      prompt: cleanPrompt,
+      refFiles,
+      refMeta,
+      aspectRatio,
+      clientModel: requestedModel,
+      requestedAspectRaw,
+      requestedSizeRaw,
+      variants: reqCount,
+      isFallback: false,
+    });
+  }
+
+  const flowModel = resolveFlowModel(requestedModel, config.defaultModel);
   const refHashes = refSlice.map((r) => r.hash || basename(r.filePath));
   const resolvedQuality = downloadQuality || config.defaultDownloadQuality || "upscaled";
   const batchKey = createHash("sha256")
@@ -905,18 +1065,40 @@ function generateViaFlow({
         concurrencyStats.mergedBatches += 1;
       }
       try {
-        const imgs = await executeFlowBatch({
-          prompt: batch.prompt,
-          refFiles: batch.refFiles,
-          refMeta: batch.refMeta,
-          aspectRatio: batch.aspectRatio,
-          downloadQuality: batch.downloadQuality,
-          flowModel: batch.flowModel,
-          clientModel: batch.clientModel,
-          requestedAspectRaw: batch.requestedAspectRaw,
-          requestedSizeRaw: batch.requestedSizeRaw,
-          variants: batch.totalImages,
-        });
+        let imgs;
+        try {
+          imgs = await executeFlowBatch({
+            prompt: batch.prompt,
+            refFiles: batch.refFiles,
+            refMeta: batch.refMeta,
+            aspectRatio: batch.aspectRatio,
+            downloadQuality: batch.downloadQuality,
+            flowModel: batch.flowModel,
+            clientModel: batch.clientModel,
+            requestedAspectRaw: batch.requestedAspectRaw,
+            requestedSizeRaw: batch.requestedSizeRaw,
+            variants: batch.totalImages,
+          });
+        } catch (flowErr) {
+          if (config.engineMode === "flow_prefer" && shouldFallbackToGeminiWeb(flowErr)) {
+            log("WARN", "Google Flow 触发限额或暂时异常，自动切换至 Gemini 网页版兜底出图...", {
+              reason: flowErr instanceof Error ? flowErr.message : String(flowErr),
+            });
+            imgs = await executeGeminiWebBatch({
+              prompt: batch.prompt,
+              refFiles: batch.refFiles,
+              refMeta: batch.refMeta,
+              aspectRatio: batch.aspectRatio,
+              clientModel: batch.clientModel,
+              requestedAspectRaw: batch.requestedAspectRaw,
+              requestedSizeRaw: batch.requestedSizeRaw,
+              variants: batch.totalImages,
+              isFallback: true,
+            });
+          } else {
+            throw flowErr;
+          }
+        }
         let cursor = 0;
         for (const slot of batch.slots) {
           const slice = imgs.slice(cursor, cursor + slot.count);
@@ -1211,13 +1393,15 @@ const server = createServer(async (req, res) => {
         flow,
         account: accountState,
         usage: getTodayUsageSummary(accountState, config.customDailyLimit),
+        geminiUsage: geminiUsageState,
+        storage: getOutputStorageStats(config),
         tierSpecs: TIER_SPECS,
         availableModels: FLOW_IMAGE_MODELS,
         lastSizeTrace,
         browsers: detectBrowsers(config.customBrowserPath),
         activeBrowser: resolveBestBrowser(config.customBrowserPath),
         autostart: getAutostartStatus(),
-        outputRoot: OUTPUT_ROOT,
+        outputRoot: getEffectiveOutputDir(config),
         dataDir: DATA_DIR,
         appRoot: APP_ROOT,
         activePorts: { port: PORT, flowMcpPort: FLOW_PORT, cdpPort: CDP_PORT },
@@ -1257,6 +1441,12 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "POST" && pathname === "/api/panel/config") {
       const patch = JSON.parse((await readBody(req, 64 * 1024)).toString("utf8") || "{}");
+      if (patch.maxOutputStorageGb !== undefined) {
+        const val = Number(patch.maxOutputStorageGb);
+        if (!Number.isFinite(val) || val < 1) {
+          return sendJson(res, 400, { error: "出图目录保留上限不能小于 1 GB，请输入不小于 1 的数值。" });
+        }
+      }
       if (patch.defaultDownloadQuality) {
         const qCheck = enforceTierQuality(patch.defaultDownloadQuality, accountState.tier);
         if (qCheck.downgraded) {
@@ -1269,18 +1459,87 @@ const server = createServer(async (req, res) => {
       if (config.theme !== prevTheme) {
         process.stdout.write(`@@FLOWBRIDGE_THEME:${config.theme}@@\n`);
       }
+      // 保存容量上限或出图目录后，立即检查一次空间上限
+      const cleanRes = enforceOutputStorageLimit(config);
+      if (cleanRes.cleanedCount > 0) {
+        log("INFO", `已按新上限 (${config.maxOutputStorageGb} GB) 自动清理 ${cleanRes.cleanedCount} 张旧图，释放 ${cleanRes.freedMb} MB`);
+      }
       log("INFO", "已保存设置", {
+        engineMode: config.engineMode,
         model: config.defaultModel,
         quality: config.defaultDownloadQuality,
+        maxOutputStorageGb: config.maxOutputStorageGb,
         theme: config.theme,
-        enforceMaxConcurrency: config.enforceMaxConcurrency,
-        closeAction: config.closeAction,
       });
       return sendJson(res, 200, {
         ok: true,
         config,
+        storage: cleanRes.stats,
+        cleanedCount: cleanRes.cleanedCount,
         portsPendingRestart: config.port !== PORT || config.flowMcpPort !== FLOW_PORT || config.cdpPort !== CDP_PORT,
       });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/engine") {
+      const body = JSON.parse((await readBody(req, 16 * 1024)).toString("utf8") || "{}");
+      config = saveConfig({ engineMode: body.engineMode });
+      const labels = {
+        flow_prefer: "Flow 优先（撞限自动切 Gemini 网页版兜底）",
+        flow_only: "仅用 Google Flow",
+        gemini_web_only: "仅用 Gemini 网页版",
+      };
+      log("INFO", `已切换生图引擎：${labels[config.engineMode] || config.engineMode}`);
+      return sendJson(res, 200, { ok: true, engineMode: config.engineMode });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/detect-gemini-usage") {
+      const detected = await refreshGeminiUsage(true);
+      return sendJson(res, 200, { ok: true, geminiUsage: detected });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/pick-output-dir") {
+      const currentDir = getEffectiveOutputDir(config).replace(/'/g, "''");
+      const psScript = [
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+        "Add-Type -AssemblyName System.Windows.Forms",
+        "$owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false; Opacity = 0 }",
+        "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog",
+        "$dlg.Description = '选择 FlowBridge 出图保存文件夹'",
+        `$dlg.SelectedPath = '${currentDir}'`,
+        "$dlg.ShowNewFolderButton = $true",
+        "if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }",
+        "$owner.Dispose()",
+      ].join("; ");
+      const picked = await new Promise((ok) => {
+        const child = spawn("powershell.exe", ["-NoProfile", "-STA", "-Command", psScript], { windowsHide: true });
+        let out = "";
+        child.stdout.on("data", (d) => (out += d.toString("utf8")));
+        child.on("exit", () => ok(out.trim()));
+        child.on("error", () => ok(""));
+      });
+      if (!picked) return sendJson(res, 200, { ok: true, cancelled: true });
+      config = saveConfig({ outputDir: picked });
+      const cleanRes = enforceOutputStorageLimit(config);
+      log("INFO", `已切换出图目录至 ${cleanRes.stats.outputDir}`);
+      return sendJson(res, 200, { ok: true, cancelled: false, outputDir: cleanRes.stats.outputDir, storage: cleanRes.stats });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/enforce-storage") {
+      const cleanRes = enforceOutputStorageLimit(config);
+      if (cleanRes.cleanedCount > 0) {
+        log("INFO", `手动触发空间清理：删除 ${cleanRes.cleanedCount} 张旧图，释放 ${cleanRes.freedMb} MB`);
+      }
+      return sendJson(res, 200, { ok: true, ...cleanRes });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/open-url") {
+      const body = JSON.parse((await readBody(req, 16 * 1024)).toString("utf8") || "{}");
+      const target = String(body.url || "").trim();
+      if (!/^https:\/\/github\.com\/arr1chino\/FlowBridge/i.test(target)) {
+        return sendJson(res, 400, { error: "仅允许打开官方开源仓库链接" });
+      }
+      spawn("cmd.exe", ["/c", "start", "", target], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+      return sendJson(res, 200, { ok: true });
     }
 
     if (req.method === "POST" && pathname === "/api/panel/theme") {
@@ -1372,9 +1631,9 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && pathname === "/api/panel/open-output") {
-      mkdirSync(OUTPUT_ROOT, { recursive: true });
-      spawn("explorer.exe", [OUTPUT_ROOT], { detached: true, stdio: "ignore" }).unref();
-      return sendJson(res, 200, { ok: true, path: OUTPUT_ROOT });
+      const targetDir = getEffectiveOutputDir(config);
+      spawn("explorer.exe", [targetDir], { detached: true, stdio: "ignore" }).unref();
+      return sendJson(res, 200, { ok: true, path: targetDir });
     }
 
     if (req.method === "POST" && pathname === "/api/panel/clean-refs") {

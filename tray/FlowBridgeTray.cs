@@ -585,7 +585,7 @@ namespace FlowBridgeTray
             trayIcon = new NotifyIcon
             {
                 Icon = appIcon,
-                Text = "FlowBridge v1.2 · NB3 本地网关 (:" + bridgePort + ")",
+                Text = "FlowBridge v1.3 · NB3 本地网关 (:" + bridgePort + ")",
                 ContextMenuStrip = menu,
                 Visible = true,
             };

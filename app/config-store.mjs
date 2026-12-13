@@ -21,9 +21,12 @@ export const DEFAULT_CONFIG = {
   cdpPort: 9333,
   apiKeyHint: "sk-flow-local", // 供面板显示和一键复制的本地密钥（本地网关对任意 Key 放行）
   flowProjectName: "FlowBridgeNB3",
+  engineMode: "flow_prefer", // "flow_prefer" (Flow优先·撞限切Gemini兜底) | "flow_only" | "gemini_web_only"
   defaultModel: "Nano Banana 3", // Flow 默认图像模型：Nano Banana 3 / Nano Banana 2.1 / Nano Banana 2 Lite
   defaultDownloadQuality: "upscaled", // "upscaled" = 2K, "original" = 1K, "upscaled_4k", "upscaled_8k"
   customDailyLimit: 0, // 0 = 按自动识别的账号会员档位套用官方参考日限额
+  outputDir: "", // 空字符串 = 默认 ~/flow-mcp-out；支持用户自定义任意目录
+  maxOutputStorageGb: 10, // 出图目录最大保留空间（GB），默认 10 GB，最小不低于 1 GB
   customBrowserPath: "",
   pauseMinSeconds: 5,
   pauseMaxSeconds: 15,
@@ -59,7 +62,12 @@ export function saveConfig(patch) {
   merged.coalesceWindowMs = Math.max(200, Math.min(5000, Number(merged.coalesceWindowMs) || 1400));
   const validModels = new Set(["Nano Banana 3", "Nano Banana 2.1", "Nano Banana 2 Lite"]);
   merged.defaultModel = validModels.has(merged.defaultModel) ? merged.defaultModel : "Nano Banana 3";
+  const validEngines = new Set(["flow_prefer", "flow_only", "gemini_web_only"]);
+  merged.engineMode = validEngines.has(merged.engineMode) ? merged.engineMode : "flow_prefer";
   merged.customDailyLimit = Math.max(0, Math.min(5000, Number(merged.customDailyLimit) || 0));
+  merged.outputDir = String(merged.outputDir || "").trim();
+  const rawGb = Number(merged.maxOutputStorageGb);
+  merged.maxOutputStorageGb = Number.isFinite(rawGb) ? Math.max(1, Math.min(500, Math.round(rawGb * 10) / 10)) : 10;
   const validQ = new Set(["original", "upscaled", "upscaled_4k", "upscaled_8k"]);
   merged.defaultDownloadQuality = validQ.has(merged.defaultDownloadQuality) ? merged.defaultDownloadQuality : "upscaled";
   merged.enforceMaxConcurrency = merged.enforceMaxConcurrency !== false;

@@ -6,7 +6,6 @@
   <title>FlowBridge · Nano Banana 本地网关</title>
   <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <script>
-    // 首屏无闪烁预应用本地缓存主题
     (function () {
       try {
         var mode = localStorage.getItem("fb_theme_mode") || "dark";
@@ -52,6 +51,7 @@
       --seg-bg: #0c0f15;
       --seg-active: #1e2536;
       --card-shadow: none;
+      --modal-backdrop: rgba(4, 6, 10, 0.66);
       --scroll-thumb: rgba(255, 255, 255, 0.14);
       --scroll-hover: rgba(255, 255, 255, 0.28);
       --toast-bg: #1e2536;
@@ -91,6 +91,7 @@
       --seg-bg: #e9edf5;
       --seg-active: #ffffff;
       --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --modal-backdrop: rgba(15, 23, 42, 0.42);
       --scroll-thumb: rgba(15, 23, 42, 0.16);
       --scroll-hover: rgba(15, 23, 42, 0.30);
       --toast-bg: #182030;
@@ -121,29 +122,28 @@
     ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
     ::-webkit-scrollbar-thumb:hover { background: var(--scroll-hover); }
 
-    /* 桌面应用三段式框架：固定顶栏 + 独立滚动内容区 + 固定精简底栏 */
     .app-shell {
       display: flex;
       flex-direction: column;
       height: 100vh;
     }
 
-    /* 顶栏与标签导航 */
+    /* 固定顶栏 + 4 板块标签栏 */
     .topbar {
       flex-shrink: 0;
       height: 56px;
-      padding: 0 20px;
+      padding: 0 18px;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       display: grid;
       grid-template-columns: 1fr auto 1fr;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       min-width: 0;
     }
     .logo {
@@ -160,11 +160,7 @@
       letter-spacing: -0.5px;
       flex-shrink: 0;
     }
-    .brand-name {
-      font-size: 15px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
+    .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
     .ver-tag {
       font-size: 10.5px;
       font-weight: 600;
@@ -175,7 +171,6 @@
       border: 1px solid var(--accent-border);
     }
 
-    /* 三板块胶囊标签栏 */
     .nav-tabs {
       display: inline-flex;
       align-items: center;
@@ -188,8 +183,8 @@
     .nav-tab {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 16px;
+      gap: 5px;
+      padding: 6px 13px;
       border-radius: 7px;
       border: none;
       background: transparent;
@@ -197,6 +192,7 @@
       font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
       transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
     }
     .nav-tab:hover { color: var(--text); background: var(--surface-hover); }
@@ -205,7 +201,7 @@
       color: var(--text);
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
     }
-    .nav-tab svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .nav-tab svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
     .tab-badge {
       font-size: 10px;
       font-weight: 700;
@@ -259,16 +255,15 @@
       background: var(--surface-subtle);
       color: var(--text-secondary);
       cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
     }
     .icon-btn:hover { background: var(--surface-hover); color: var(--text); border-color: var(--border-strong); }
     .icon-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-    /* 中间滚动工作区 */
+    /* 中间滚动区 */
     .main-scroll {
       flex: 1;
       overflow-y: auto;
-      padding: 13px 20px 16px;
+      padding: 13px 20px 18px;
     }
     .container {
       max-width: 880px;
@@ -281,7 +276,7 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
-    /* 通用模块卡片（单层扁平，杜绝套娃） */
+    /* 单层扁平模块卡 */
     .section-card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -311,13 +306,8 @@
       margin: 0;
       letter-spacing: -0.01em;
     }
-    .section-desc {
-      font-size: 11.5px;
-      color: var(--text-muted);
-    }
-    .section-body {
-      padding: 11px 15px;
-    }
+    .section-desc { font-size: 11.5px; color: var(--text-muted); }
+    .section-body { padding: 11px 15px; }
 
     /* 按钮系统 */
     button {
@@ -338,32 +328,19 @@
     }
     button:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--accent-border); }
     button:active:not(:disabled) { transform: scale(0.985); }
-    button:focus-visible, input:focus-visible, select:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 1px;
-    }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     button:disabled { opacity: 0.48; cursor: not-allowed; }
-    button.primary {
-      background: var(--accent);
-      border-color: transparent;
-      color: #ffffff;
-      font-weight: 600;
-    }
+    button.primary { background: var(--accent); border-color: transparent; color: #ffffff; font-weight: 600; }
     button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: transparent; }
-    button.danger {
-      background: var(--danger-soft);
-      border-color: var(--danger-border);
-      color: var(--danger-text);
-    }
+    button.danger { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger-text); }
     button.danger:hover:not(:disabled) { background: var(--danger); border-color: var(--danger); color: #ffffff; }
     button.sm { padding: 4px 10px; font-size: 11.5px; border-radius: 7px; }
-    button.ghost { background: transparent; border-color: transparent; color: var(--text-secondary); }
-    button.ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
     .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
     /* 表单控件 */
-    .form-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px 14px; }
-    .form-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 12px; }
+    .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 14px; }
+    .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+    .field { min-width: 0; }
     .field label {
       display: block;
       font-size: 11.5px;
@@ -380,7 +357,6 @@
       padding: 7px 10px;
       font-size: 12.5px;
       font-family: inherit;
-      transition: border-color 0.15s ease, background 0.15s ease;
     }
     input:focus, select:focus { border-color: var(--accent); outline: none; }
     select option:disabled { color: var(--text-muted); }
@@ -388,11 +364,12 @@
     /* ========== 板块一：配置 ========== */
     .step-strip {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .step-item {
+      min-width: 0;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -416,25 +393,11 @@
       border: 1px solid var(--border-strong);
       flex-shrink: 0;
     }
-    .step-item.done .step-num {
-      background: var(--ok-soft);
-      border-color: var(--ok-border);
-      color: var(--ok-text);
-    }
-    .step-item.warn .step-num {
-      background: var(--warn-soft);
-      border-color: var(--warn-border);
-      color: var(--warn-text);
-    }
+    .step-item.done .step-num { background: var(--ok-soft); border-color: var(--ok-border); color: var(--ok-text); }
+    .step-item.warn .step-num { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn-text); }
     .step-meta { min-width: 0; }
     .step-title { font-size: 12px; font-weight: 600; color: var(--text); }
-    .step-sub {
-      font-size: 11px;
-      color: var(--text-muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
+    .step-sub { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .info-bar {
       display: flex;
@@ -442,50 +405,20 @@
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 10px;
-      padding: 10px 12px;
+      padding: 9px 12px;
       border-radius: 9px;
       background: var(--surface-subtle);
       border: 1px solid var(--border);
-      margin-bottom: 12px;
+      margin-bottom: 11px;
     }
-    .info-bar-left {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      min-width: 0;
-    }
-    .mono-inline {
-      font-family: Consolas, "Cascadia Code", monospace;
-      font-size: 12px;
-      color: var(--accent-text);
-      user-select: text;
-    }
+    .info-bar-left { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+    .mono-inline { font-family: Consolas, "Cascadia Code", monospace; font-size: 12px; color: var(--accent-text); user-select: text; }
 
-    .copy-field {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .copy-field input {
-      flex: 1;
-      min-width: 0;
-      font-family: Consolas, "Cascadia Code", monospace;
-      font-size: 12px;
-    }
-    .copy-field button {
-      flex-shrink: 0;
-      white-space: nowrap;
-      padding: 7px 13px;
-    }
+    .copy-field { display: flex; align-items: center; gap: 8px; }
+    .copy-field input { flex: 1; min-width: 0; font-family: Consolas, "Cascadia Code", monospace; font-size: 12px; }
+    .copy-field button { flex-shrink: 0; white-space: nowrap; padding: 7px 13px; }
 
-    .model-pills {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      margin-top: 10px;
-    }
+    .model-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
     .model-pill {
       display: inline-flex;
       align-items: center;
@@ -498,7 +431,6 @@
       border: 1px solid var(--border);
       color: var(--accent-text);
       cursor: pointer;
-      transition: border-color 0.15s ease, background 0.15s ease;
     }
     .model-pill:hover { border-color: var(--accent); background: var(--accent-soft); }
     .model-pill small { font-family: "Microsoft YaHei UI", sans-serif; color: var(--text-muted); font-size: 10.5px; }
@@ -512,27 +444,14 @@
       border-radius: 9px;
       font-size: 11.5px;
       line-height: 1.5;
-      margin-top: 12px;
+      margin-top: 10px;
     }
-    .notice-bar.info {
-      background: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-      color: var(--text-secondary);
-    }
-    .notice-bar.warn {
-      background: var(--warn-soft);
-      border: 1px solid var(--warn-border);
-      color: var(--warn-text);
-    }
-    .notice-bar.ok {
-      background: var(--ok-soft);
-      border: 1px solid var(--ok-border);
-      color: var(--ok-text);
-    }
+    .notice-bar.warn { background: var(--warn-soft); border: 1px solid var(--warn-border); color: var(--warn-text); }
+    .notice-bar.err { background: var(--danger-soft); border: 1px solid var(--danger-border); color: var(--danger-text); }
     .notice-bar b { color: var(--text); }
 
     .safe-note {
-      padding: 10px 14px;
+      padding: 9px 13px;
       border-radius: 10px;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -540,17 +459,19 @@
       color: var(--text-secondary);
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 10px;
       line-height: 1.5;
     }
-    .safe-note svg { width: 17px; height: 17px; stroke: var(--ok); fill: none; stroke-width: 1.8; flex-shrink: 0; }
+    .safe-note-left { display: flex; align-items: center; gap: 9px; }
+    .safe-note svg { width: 16px; height: 16px; stroke: var(--ok); fill: none; stroke-width: 1.8; flex-shrink: 0; }
 
     /* ========== 板块二：运行 ========== */
     .overview-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
-      margin-bottom: 12px;
+      margin-bottom: 11px;
     }
     .ov-tile {
       min-width: 0;
@@ -558,7 +479,7 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 11px;
-      padding: 11px 13px;
+      padding: 10px 13px;
       box-shadow: var(--card-shadow);
     }
     .ov-top {
@@ -568,55 +489,72 @@
       gap: 6px;
       font-size: 11px;
       color: var(--text-muted);
-      margin-bottom: 5px;
+      margin-bottom: 4px;
       white-space: nowrap;
     }
-    .ov-val {
-      font-size: 14px;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      color: var(--text);
-    }
-    .ov-sub {
-      margin-top: 4px;
-      font-size: 11px;
-      color: var(--text-secondary);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
+    .ov-val { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 7px; color: var(--text); }
+    .ov-sub { margin-top: 3px; font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    .limit-strip {
+    /* 方案一：出图引擎切换条 */
+    .engine-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 13px;
+      margin-bottom: 11px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 9px 13px;
-      border-radius: 10px;
-      background: var(--warn-soft);
-      border: 1px solid var(--warn-border);
-      margin-bottom: 14px;
-      font-size: 11.5px;
-      color: var(--text-secondary);
+      flex-wrap: wrap;
+      gap: 10px;
+      box-shadow: var(--card-shadow);
     }
-    .limit-strip b { color: var(--warn-text); }
-    .limit-strip-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
-    .limit-strip svg { width: 16px; height: 16px; stroke: var(--warn); fill: none; stroke-width: 2; flex-shrink: 0; }
+    .engine-bar-left { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .engine-label { font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; }
+    .engine-seg {
+      display: inline-flex;
+      background: var(--seg-bg);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+    .engine-seg button {
+      border: none;
+      background: transparent;
+      padding: 5px 11px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border-radius: 6px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .engine-seg button.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
 
-    /* 会员徽章 & 额度进度条 */
+    /* 双渠道额度并排卡 */
+    .dual-quota-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 11px;
+      margin-bottom: 11px;
+    }
+    .dual-quota-grid .section-card { margin-bottom: 0; }
+
     .tier-badge {
       display: inline-flex;
       align-items: center;
-      padding: 2px 9px;
+      padding: 2px 8px;
       border-radius: 999px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       letter-spacing: 0.3px;
       border: 1px solid var(--border-strong);
       background: var(--surface-subtle);
       color: var(--text-secondary);
+      white-space: nowrap;
     }
     .tier-badge.tier-ultra { background: rgba(168, 85, 247, 0.16); border-color: rgba(168, 85, 247, 0.45); color: #c084fc; }
     .tier-badge.tier-pro { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent-text); }
@@ -624,122 +562,56 @@
     .tier-badge.tier-free { background: var(--surface-hover); border-color: var(--border-strong); color: var(--text-secondary); }
     .tier-badge.tier-unknown { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn-text); }
 
-    .quota-grid {
-      display: grid;
-      grid-template-columns: 1.45fr 1fr;
-      gap: 16px;
-      align-items: center;
-    }
-    .quota-bars { display: flex; flex-direction: column; gap: 10px; }
-    .q-head {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11.5px;
-      margin-bottom: 4px;
-    }
-    .q-label { font-weight: 600; color: var(--text); }
-    .q-num { font-family: Consolas, monospace; font-size: 11.5px; color: var(--text-secondary); }
-    .q-track {
-      height: 7px;
-      border-radius: 999px;
-      background: var(--code-bg);
-      border: 1px solid var(--border);
-      overflow: hidden;
-    }
-    .q-fill {
-      height: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, var(--accent), var(--ok));
-      transition: width 0.25s ease;
-    }
+    .quota-bars { display: flex; flex-direction: column; gap: 9px; }
+    .q-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 11.5px; margin-bottom: 4px; gap: 8px; }
+    .q-label { font-weight: 600; color: var(--text); white-space: nowrap; }
+    .q-num { font-family: Consolas, monospace; font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+    .q-track { height: 7px; border-radius: 999px; background: var(--code-bg); border: 1px solid var(--border); overflow: hidden; }
+    .q-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--ok)); transition: width 0.25s ease; }
     .q-fill.warn { background: var(--warn); }
     .q-fill.full { background: var(--danger); }
-
-    .kpi-strip {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      background: var(--surface-subtle);
-      overflow: hidden;
-    }
-    .kpi-cell {
-      padding: 9px 10px;
-      border-right: 1px solid var(--border);
-      min-width: 0;
-    }
-    .kpi-cell:last-child { border-right: none; }
-    .kpi-cell small { display: block; font-size: 10.5px; color: var(--text-muted); margin-bottom: 3px; white-space: nowrap; }
-    .kpi-cell strong {
-      display: block;
-      font-family: Consolas, monospace;
-      font-size: 14px;
-      color: var(--text);
-      line-height: 1.25;
-    }
-    .kpi-cell strong.ok { color: var(--ok); }
-    .kpi-cell span {
-      display: block;
-      margin-top: 2px;
-      font-size: 10px;
+    .quota-meta-line {
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11px;
       color: var(--text-muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
 
     /* 尺寸全链路追踪 */
     .trace-row {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
-      padding: 10px 12px;
+      padding: 9px 12px;
       border-radius: 9px;
       background: var(--surface-subtle);
       border: 1px solid var(--border);
     }
     .trace-cell small { display: block; font-size: 10.5px; color: var(--text-muted); margin-bottom: 2px; }
-    .trace-cell span {
-      font-family: Consolas, monospace;
-      font-size: 11.5px;
-      color: var(--text);
-      user-select: text;
-      word-break: break-word;
-    }
-    .trace-empty {
-      font-size: 12px;
-      color: var(--text-muted);
-      padding: 6px 2px;
-    }
+    .trace-cell span { font-family: Consolas, monospace; font-size: 11.5px; color: var(--text); user-select: text; word-break: break-word; }
+    .trace-empty { font-size: 11.5px; color: var(--text-muted); padding: 4px 2px; }
 
     /* 日志区 */
     .log-controls { display: flex; align-items: center; gap: 6px; }
-    .filter-seg {
-      display: inline-flex;
-      background: var(--seg-bg);
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 2px;
-    }
-    .filter-seg button {
-      border: none;
-      background: transparent;
-      padding: 2px 9px;
-      font-size: 11px;
-      border-radius: 5px;
-      color: var(--text-secondary);
-    }
+    .filter-seg { display: inline-flex; background: var(--seg-bg); border: 1px solid var(--border); border-radius: 7px; padding: 2px; }
+    .filter-seg button { border: none; background: transparent; padding: 2px 9px; font-size: 11px; border-radius: 5px; color: var(--text-secondary); }
     .filter-seg button.active { background: var(--seg-active); color: var(--text); }
     .log-box {
       background: var(--code-bg);
       border: 1px solid var(--border);
       border-radius: 9px;
-      padding: 10px 12px;
-      height: 210px;
+      padding: 9px 12px;
+      height: 175px;
       overflow-y: auto;
       font-family: Consolas, "Cascadia Code", monospace;
-      font-size: 11.4px;
-      line-height: 1.6;
+      font-size: 11.3px;
+      line-height: 1.58;
       color: var(--code-text);
       white-space: pre-wrap;
       word-break: break-all;
@@ -756,7 +628,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      padding: 12px 16px;
+      padding: 11px 15px;
       border-bottom: 1px solid var(--border);
     }
     .setting-row:last-child { border-bottom: none; }
@@ -766,7 +638,6 @@
     .setting-ctrl { flex-shrink: 0; min-width: 240px; display: flex; justify-content: flex-end; }
     .setting-ctrl select { width: 280px; }
 
-    /* 主题三段选择器 */
     .theme-seg {
       display: inline-flex;
       background: var(--seg-bg);
@@ -775,36 +646,12 @@
       border: 1px solid var(--border);
       gap: 2px;
     }
-    .theme-seg button {
-      border: none;
-      background: transparent;
-      padding: 5px 12px;
-      font-size: 12px;
-      border-radius: 6px;
-      color: var(--text-secondary);
-    }
-    .theme-seg button.active {
-      background: var(--seg-active);
-      color: var(--text);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-    }
+    .theme-seg button { border: none; background: transparent; padding: 5px 12px; font-size: 12px; border-radius: 6px; color: var(--text-secondary); }
+    .theme-seg button.active { background: var(--seg-active); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
 
-    /* 现代滑动开关 Toggle */
-    .toggle {
-      position: relative;
-      display: inline-block;
-      width: 40px;
-      height: 22px;
-      cursor: pointer;
-    }
+    .toggle { position: relative; display: inline-block; width: 40px; height: 22px; cursor: pointer; }
     .toggle input { opacity: 0; width: 0; height: 0; }
-    .toggle-track {
-      position: absolute;
-      inset: 0;
-      border-radius: 999px;
-      background: var(--border-strong);
-      transition: background 0.18s ease;
-    }
+    .toggle-track { position: absolute; inset: 0; border-radius: 999px; background: var(--border-strong); transition: background 0.18s ease; }
     .toggle-track::after {
       content: "";
       position: absolute;
@@ -831,7 +678,47 @@
     }
     .dirty-pill.show { display: inline-block; }
 
-    /* 底部固定精简状态栏 */
+    /* ========== 板块四：使用须知 ========== */
+    .guide-list { margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 12.2px; line-height: 1.72; }
+    .guide-list li { margin-bottom: 5px; }
+    .guide-list li:last-child { margin-bottom: 0; }
+    .guide-list b, .guide-text b { color: var(--text); }
+    .guide-text { margin: 0; color: var(--text-secondary); font-size: 12.2px; line-height: 1.72; }
+    .guide-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-top: 8px;
+    }
+    .guide-table th, .guide-table td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    .guide-table th {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+      background: var(--surface-subtle);
+    }
+    .guide-table td { color: var(--text-secondary); }
+    .guide-table td:first-child { color: var(--text); font-weight: 600; white-space: nowrap; }
+    .repo-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .repo-link {
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 12.5px;
+      color: var(--accent-text);
+      user-select: text;
+    }
+
+    /* 底部固定精简栏 */
     .footerbar {
       flex-shrink: 0;
       height: 40px;
@@ -845,13 +732,50 @@
       color: var(--text-muted);
       gap: 12px;
     }
-    .footer-summary {
-      white-space: nowrap;
+    .footer-summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* 自定义主题适配确认 / 警告弹窗 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--modal-backdrop);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 400px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 13px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.42);
       overflow: hidden;
-      text-overflow: ellipsis;
+    }
+    .modal-head {
+      padding: 14px 18px 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .modal-body {
+      padding: 0 18px 16px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+    .modal-foot {
+      padding: 10px 18px 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      background: var(--surface-subtle);
     }
 
-    /* Toast */
     .toast {
       position: fixed;
       bottom: 52px;
@@ -866,13 +790,13 @@
       transform: translateY(8px);
       transition: opacity 0.18s ease, transform 0.18s ease;
       pointer-events: none;
-      z-index: 99;
+      z-index: 150;
     }
     .toast.show { opacity: 1; transform: translateY(0); }
 
     @media (max-width: 760px) {
-      .topbar { grid-template-columns: auto 1fr auto; padding: 0 12px; }
-      .step-strip, .overview-grid, .quota-grid, .form-grid-2, .form-grid-3, .trace-row { grid-template-columns: 1fr; }
+      .topbar { grid-template-columns: auto 1fr auto; padding: 0 10px; }
+      .step-strip, .overview-grid, .dual-quota-grid, .form-grid-2, .form-grid-3, .trace-row { grid-template-columns: 1fr; }
       .setting-row { flex-direction: column; align-items: flex-start; }
       .setting-ctrl { width: 100%; justify-content: flex-start; }
       .setting-ctrl select { width: 100%; }
@@ -881,12 +805,12 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- 固定顶栏 + 三大板块标签栏 -->
+    <!-- 固定顶栏 + 4 板块导航 -->
     <header class="topbar">
       <div class="brand">
         <div class="logo">FB</div>
         <span class="brand-name">FlowBridge</span>
-        <span class="ver-tag" id="verPill">v1.2.0</span>
+        <span class="ver-tag" id="verPill">v1.3.0</span>
       </div>
 
       <nav class="nav-tabs" role="tablist" aria-label="主导航">
@@ -903,6 +827,10 @@
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>设置</span>
         </button>
+        <button class="nav-tab" data-tab="guide" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>使用须知</span>
+        </button>
       </nav>
 
       <div class="topbar-right">
@@ -911,18 +839,17 @@
           <span id="topStatus">检测中</span>
         </div>
         <button class="icon-btn" id="btnQuickTheme" title="切换黑夜 / 明亮模式" aria-label="切换主题">
-          <svg id="themeIconSvg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          <svg id="themeIconSvg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>
         </button>
       </div>
     </header>
 
-    <!-- 中间独立滚动工作区 -->
+    <!-- 中间独立滚动区 -->
     <main class="main-scroll">
       <div class="container">
 
         <!-- ==================== 板块一：配置（默认页） ==================== -->
         <section class="tab-panel active" id="tab-setup" role="tabpanel">
-          <!-- 三步接入准备度条 -->
           <div class="step-strip">
             <div class="step-item" id="stepSvc">
               <div class="step-num" id="stepSvcNum">1</div>
@@ -947,14 +874,14 @@
             </div>
           </div>
 
-          <!-- 模块 A：浏览器、Flow 登录与账号检测 -->
+          <!-- 浏览器驱动、协议清理与账号检测 -->
           <div class="section-card">
             <div class="section-head">
               <div class="section-head-left">
                 <h2 class="section-title">浏览器驱动与账号检测</h2>
                 <span class="tier-badge tier-unknown" id="setupTierBadge">待检测</span>
               </div>
-              <span class="section-desc" id="setupCreditsText">登录 Flow 后自动识别会员权限</span>
+              <span class="section-desc" id="setupUnlockText">登录 Flow 后自动识别会员权限</span>
             </div>
             <div class="section-body">
               <div class="info-bar">
@@ -963,19 +890,19 @@
                   <strong id="setupFlowText">等待检测 Flow 状态...</strong>
                   <span class="section-desc" id="setupFlowSub">点击下方按钮打开独立干净浏览器完成 Google 登录</span>
                 </div>
-                <span class="section-desc" id="setupUnlockText">最高解锁：--</span>
+                <span class="section-desc" id="setupGeminiHint">Gemini 网页版共享此浏览器登录态</span>
               </div>
 
-              <!-- 检测到未处理的 Flow 协议/引导弹窗时自动亮起强提醒 -->
-              <div class="notice-bar warn" id="dialogAlertBar" style="display: none; margin-top: 0; margin-bottom: 12px;">
-                <span id="dialogAlertText">检测到 Google Flow 有未确认的协议弹窗，不点掉会导致生图超时。</span>
+              <!-- 实时检测到未点掉的 Flow 协议弹窗时亮起 -->
+              <div class="notice-bar warn" id="dialogAlertBar" style="display: none; margin-top: 0; margin-bottom: 11px;">
+                <span id="dialogAlertText">检测到 Google Flow 有未确认的协议弹窗，请点掉后再开始生图。</span>
                 <div class="btn-row" style="flex-shrink: 0;">
                   <button class="sm primary" id="btnAutoDismissDialogs">尝试自动帮我点掉</button>
                   <button class="sm" id="btnOpenFlowManual">打开窗口手动点</button>
                 </div>
               </div>
 
-              <div class="form-grid-2" style="margin-bottom: 12px;">
+              <div class="form-grid-2" style="margin-bottom: 11px;">
                 <div class="field">
                   <label>驱动浏览器（独立隔离目录，不影响日常浏览器）</label>
                   <select id="cfgBrowser"></select>
@@ -993,13 +920,13 @@
                 <button id="btnDetectAccountSetup">检测账号档位</button>
                 <button id="btnRefreshSetup">刷新状态</button>
               </div>
-              <div class="section-desc" id="dialogGuardHint" style="margin-top: 9px;">
-                首次协议防卡死保障：配置页会自动检测 Flow 欢迎与条款弹窗并尝试代点；首次传图如弹出 <code>Rights to use this image</code>，底层也会自动点 <code>I agree</code>（点不掉时将立刻置顶浏览器提醒你手动确认）。
+              <div class="section-desc" id="dialogGuardHint" style="margin-top: 8px;">
+                首次协议防卡死：配置页会自动检测 Flow 欢迎与条款弹窗并尝试代点；首次传图如弹出 Rights to use this image 底层也会自动点 I agree（点不掉时会立刻置顶提醒你手点）。
               </div>
             </div>
           </div>
 
-          <!-- 模块 B：API Key、接入地址与本地端口 -->
+          <!-- API 接入参数与本地端口 -->
           <div class="section-card">
             <div class="section-head">
               <div class="section-head-left">
@@ -1033,7 +960,7 @@
                 <span class="model-pill" onclick="copyRaw('nano-banana-2-lite')">nano-banana-2-lite <small>极速·5比例</small></span>
               </div>
 
-              <div class="form-grid-3" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);">
+              <div class="form-grid-3" style="margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--border);">
                 <div class="field">
                   <label>本地 API 网关端口</label>
                   <input type="number" id="cfgPort" min="1024" max="65535" />
@@ -1048,9 +975,9 @@
                 </div>
               </div>
 
-              <div class="btn-row" style="margin-top: 12px;">
+              <div class="btn-row" style="margin-top: 11px;">
                 <button id="btnTestLocal">测试本地网关连通性</button>
-                <span class="section-desc" id="testLocalResult">修图轮椅 V7 选 Gemini 生图格式 + 标准 Bearer；Cherry Studio / ChatBox / ComfyUI 直接填地址即可。</span>
+                <span class="section-desc" id="testLocalResult">修图轮椅 V7 选 Gemini 生图格式 + 标准 Bearer；其他软件填地址即可。</span>
               </div>
 
               <div class="notice-bar warn" id="portRestartBanner" style="display: none;">
@@ -1060,10 +987,12 @@
             </div>
           </div>
 
-          <!-- 精炼安全说明条 -->
           <div class="safe-note">
-            <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-            <span><strong>纯本机回环监听 · 非中转反代：</strong>所有请求仅在本机 <code class="mono-inline">127.0.0.1</code> 流转，通过 CDP 驱动你自己的真实浏览器访问 Google Flow 官网，无任何第三方服务器，不读取密码或 Cookie，绝不盗用账号。</span>
+            <div class="safe-note-left">
+              <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+              <span><strong>纯本机 127.0.0.1 回环监听 · 非反代、绝不盗号：</strong>不经第三方服务器，不读密码或 Cookie。详细平台限制与额度请查看「使用须知」。</span>
+            </div>
+            <button class="sm" onclick="switchTab('guide')" style="flex-shrink: 0;">查看使用须知</button>
           </div>
         </section>
 
@@ -1074,7 +1003,7 @@
             <div class="ov-tile">
               <div class="ov-top"><span>本地 API 网关</span><span id="gwPortText">:8788</span></div>
               <div class="ov-val"><span class="dot ok"></span>已就绪</div>
-              <div class="ov-sub" id="gwModeText">NB3 · 2K 高清 · 0 积分</div>
+              <div class="ov-sub" id="gwModeText">NB3 · 2K 高清</div>
             </div>
             <div class="ov-tile">
               <div class="ov-top"><span>Flow MCP 内核</span><span id="mcpPortText">:8787</span></div>
@@ -1087,77 +1016,101 @@
               <div class="ov-sub" id="flowSub">等待检测...</div>
             </div>
             <div class="ov-tile">
-              <div class="ov-top"><span>并发调度通道</span><span>上限 4</span></div>
+              <div class="ov-top"><span>并发通道</span><span id="concCapHint">上限 4</span></div>
               <div class="ov-val"><span class="dot ok" id="concDot"></span><span id="concMeter">0 / 4</span></div>
               <div class="ov-sub" id="concStats">已合并 0 批 · 已压限 0 张</div>
             </div>
           </div>
 
-          <!-- 精炼 4 并发提示条 -->
-          <div class="limit-strip">
-            <div class="limit-strip-left">
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-              <span><b>最多 4 并发（全软件通用监听）：</b>同图连发 2～4 张自动合并为 Flow <b>x2/x3/x4</b> 提速；检测到 ≥ 5 张并发自动压至 4 张。</span>
+          <!-- 方案一：全局出图引擎切换条 + 目录快捷操作 -->
+          <div class="engine-bar">
+            <div class="engine-bar-left">
+              <span class="engine-label">出图引擎</span>
+              <div class="engine-seg" id="engineSeg" role="group" aria-label="出图引擎">
+                <button type="button" data-engine="flow_prefer" class="active">Flow 优先 · Gemini 兜底</button>
+                <button type="button" data-engine="flow_only">仅用 Flow</button>
+                <button type="button" data-engine="gemini_web_only">仅用 Gemini 网页版</button>
+              </div>
             </div>
-            <div class="btn-row" style="flex-shrink: 0;">
+            <div class="btn-row">
               <button class="sm" id="btnOpenOutputRun">打开出图目录</button>
               <button class="sm" id="btnCleanRefsRun">清理临时图</button>
             </div>
           </div>
 
-          <!-- 今日额度与会员计费卡片 -->
-          <div class="section-card">
-            <div class="section-head">
-              <div class="section-head-left">
-                <h2 class="section-title">会员档位与今日额度计费</h2>
-                <span class="tier-badge tier-unknown" id="runTierBadge">待检测</span>
-                <span class="section-desc" id="runTierUnlock">已解锁：--</span>
+          <!-- 磁盘空间不足 1 GB 自动警告条 -->
+          <div class="notice-bar err" id="lowDiskBanner" style="display: none; margin-top: 0; margin-bottom: 11px;">
+            <span id="lowDiskText">警告：出图目录所在磁盘剩余空间不足 1 GB，建议及时清理硬盘或更换出图目录。</span>
+            <button class="sm" onclick="switchTab('settings')">去调整目录</button>
+          </div>
+
+          <!-- 双渠道额度进度条（已去掉 Flow 视频积分与今日已省费用） -->
+          <div class="dual-quota-grid">
+            <!-- 左：Google Flow 今日出图统计 -->
+            <div class="section-card">
+              <div class="section-head">
+                <div class="section-head-left">
+                  <h2 class="section-title">Google Flow 今日统计</h2>
+                  <span class="tier-badge tier-unknown" id="runTierBadge">待检测</span>
+                </div>
+                <div class="btn-row">
+                  <button class="sm" id="btnDetectAccountRun">识别</button>
+                  <button class="sm" id="btnResetUsage">清零</button>
+                </div>
               </div>
-              <div class="btn-row">
-                <button class="sm" id="btnDetectAccountRun">重新识别</button>
-                <button class="sm" id="btnResetUsage">清零今日计数</button>
-              </div>
-            </div>
-            <div class="section-body">
-              <div class="quota-grid">
+              <div class="section-body">
                 <div class="quota-bars" id="quotaBars">
                   <div>
-                    <div class="q-head"><span class="q-label">等待读取会员额度...</span><span class="q-num">0 / --</span></div>
+                    <div class="q-head"><span class="q-label">等待读取档位...</span><span class="q-num">0 / --</span></div>
                     <div class="q-track"><div class="q-fill" style="width: 0%;"></div></div>
                   </div>
                 </div>
-                <div class="kpi-strip">
-                  <div class="kpi-cell">
-                    <small>今日成功出图</small>
-                    <strong id="kpiTotal">0 张</strong>
-                    <span id="kpiModelDist">暂无记录</span>
+                <div class="quota-meta-line">
+                  <span id="flowTodayDist">今日经本软件出图：0 张</span>
+                  <span title="Flow 官方网页未公开剩余张数，仅统计本软件成功调用的张数">仅计本软件出图 · 失败不计</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 右：Gemini 网页版官方实时用量 -->
+            <div class="section-card">
+              <div class="section-head">
+                <div class="section-head-left">
+                  <h2 class="section-title">Gemini 网页版实时用量</h2>
+                  <span class="tier-badge tier-free" id="geminiWmBadge">官方同步</span>
+                </div>
+                <button class="sm" id="btnRefreshGeminiUsage">刷新用量</button>
+              </div>
+              <div class="section-body">
+                <div class="quota-bars" id="geminiQuotaBars">
+                  <div>
+                    <div class="q-head"><span class="q-label">5 小时滚动窗口</span><span class="q-num" id="gCurText">待读取</span></div>
+                    <div class="q-track"><div class="q-fill" id="gCurFill" style="width: 0%;"></div></div>
                   </div>
-                  <div class="kpi-cell">
-                    <small>今日已省费用</small>
-                    <strong class="ok" id="kpiSaved">¥0.00</strong>
-                    <span id="kpiSavedUsd">$0.00 · 失败不计</span>
+                  <div>
+                    <div class="q-head"><span class="q-label">本周总上限</span><span class="q-num" id="gWkText">待读取</span></div>
+                    <div class="q-track"><div class="q-fill" id="gWkFill" style="width: 0%;"></div></div>
                   </div>
-                  <div class="kpi-cell">
-                    <small>Flow 视频积分</small>
-                    <strong id="kpiCredits">--</strong>
-                    <span id="kpiCreditsReset">生图 0 积分消耗</span>
-                  </div>
+                </div>
+                <div class="quota-meta-line">
+                  <span id="gResetSummary">直读 gemini.google.com/usage 全端实时百分比</span>
+                  <span id="gTierHint"></span>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- 最近一次尺寸与模型全链路追踪 -->
+          <!-- 最近一次请求尺寸与模型全链路追踪 -->
           <div class="section-card">
             <div class="section-head">
               <div class="section-head-left">
-                <h2 class="section-title">最近一次请求尺寸与模型追踪</h2>
+                <h2 class="section-title">最近一次请求尺寸与通道追踪</h2>
                 <span class="section-desc" id="traceTimeText">等待首次请求</span>
               </div>
-              <span class="section-desc" id="outputPathHint"></span>
+              <span class="section-desc" id="storageRunHint">出图空间计算中...</span>
             </div>
             <div class="section-body" id="traceBody">
-              <div class="trace-empty">等待首次生图请求……（修图轮椅若对非常规 PS 选区自动扩为 1:1，此处会如实展示参考图实测像素、Flow 比例与最终回传分辨率）</div>
+              <div class="trace-empty">等待首次生图请求……（修图轮椅将非常规选区扩为 1:1 发图时，此处会如实记录实际渠道、参考图像素与回传分辨率）</div>
             </div>
           </div>
 
@@ -1177,7 +1130,7 @@
                 <button class="sm" id="btnClearLogsView">清屏</button>
               </div>
             </div>
-            <div class="section-body" style="padding: 12px 14px;">
+            <div class="section-body" style="padding: 10px 14px;">
               <div class="log-box" id="logBox">正在加载日志...</div>
             </div>
           </div>
@@ -1185,12 +1138,12 @@
 
         <!-- ==================== 板块三：设置 ==================== -->
         <section class="tab-panel" id="tab-settings" role="tabpanel">
-          <!-- 外观与窗口行为 -->
+          <!-- 外观与系统行为 -->
           <div class="section-card">
             <div class="section-head">
               <div class="section-head-left">
                 <h2 class="section-title">外观与系统行为</h2>
-                <span class="section-desc">主题与开机自启实时生效，并同步窗口原生标题栏配色</span>
+                <span class="section-desc">主题与开机自启实时生效，原生标题栏同步变色</span>
               </div>
             </div>
             <div class="setting-list">
@@ -1238,7 +1191,7 @@
               <div class="setting-row">
                 <div class="setting-info">
                   <div class="setting-name">彻底退出时同步关闭独立 Flow 浏览器</div>
-                  <div class="setting-hint">关闭后将保留独立浏览器窗口，避免下次重新打开网页</div>
+                  <div class="setting-hint">不勾选则保留独立浏览器窗口，避免下次重新打开网页</div>
                 </div>
                 <div class="setting-ctrl">
                   <label class="toggle">
@@ -1250,7 +1203,44 @@
             </div>
           </div>
 
-          <!-- 生成策略与并发风控 -->
+          <!-- 出图文件夹与磁盘自动清理上限 -->
+          <div class="section-card">
+            <div class="section-head">
+              <div class="section-head-left">
+                <h2 class="section-title">出图存储目录与自动清理</h2>
+                <span class="section-desc" id="storageSetSummary">超出上限自动按时间清理最旧出图，防止占满硬盘</span>
+              </div>
+              <button class="sm" id="btnEnforceStorageNow">立即检查清理</button>
+            </div>
+            <div class="section-body">
+              <div class="field" style="margin-bottom: 11px;">
+                <label>出图保存文件夹（可自定义任意路径；「打开出图目录」将打开此处）</label>
+                <div class="copy-field">
+                  <input type="text" id="cfgOutputDir" placeholder="留空使用默认目录" />
+                  <button type="button" id="btnPickOutputDir">选择文件夹</button>
+                  <button type="button" id="btnOpenOutputSet">打开目录</button>
+                </div>
+              </div>
+              <div class="form-grid-2">
+                <div class="field">
+                  <label>出图目录最大保留容量（GB · 默认 10 GB，不得小于 1 GB）</label>
+                  <input type="number" id="cfgMaxStorageGb" min="1" max="500" step="0.5" placeholder="10" />
+                </div>
+                <div class="field">
+                  <label>当前空间占用与所在磁盘剩余</label>
+                  <div style="padding-top: 4px;">
+                    <div class="q-head">
+                      <span class="q-num" id="storageUsedLabel">0 MB / 10 GB</span>
+                      <span class="q-num" id="storageDiskFreeLabel">磁盘剩余 -- GB</span>
+                    </div>
+                    <div class="q-track"><div class="q-fill" id="storageBarFill" style="width: 0%;"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 模型画质与风控参数 -->
           <div class="section-card">
             <div class="section-head">
               <div class="section-head-left">
@@ -1262,7 +1252,7 @@
             <div class="section-body">
               <div class="form-grid-2">
                 <div class="field">
-                  <label>默认图像模型（客户端未显式指定 NB3 / 2.1 / 2 Lite 时使用）</label>
+                  <label>Flow 默认图像模型（客户端未指定具体模型时使用）</label>
                   <select id="cfgModel">
                     <option value="Nano Banana 3">Nano Banana 3（最新旗舰 · 14 种比例 · 推荐）</option>
                     <option value="Nano Banana 2.1">Nano Banana 2.1（经典均衡 · 14 种比例）</option>
@@ -1270,12 +1260,12 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label id="qualityFieldLabel">默认下载画质（随账号会员权限自动解锁）</label>
+                  <label id="qualityFieldLabel">Flow 默认下载画质（随账号会员权限自动解锁）</label>
                   <select id="cfgQuality">
-                    <option value="upscaled" id="opt2k">2K 高清（推荐 · 0 积分）</option>
-                    <option value="original" id="opt1k">1K 原图极速（出图最快）</option>
-                    <option value="upscaled_4k" id="opt4k">4K 超分（需 Ultra 会员自动解锁）</option>
-                    <option value="upscaled_8k" id="opt8k">8K 超分（需 Ultra 会员自动解锁）</option>
+                    <option value="upscaled" id="opt2k">2K 高清（推荐）</option>
+                    <option value="original" id="opt1k">1K 原图极速</option>
+                    <option value="upscaled_4k" id="opt4k">4K 超分（需 Ultra 解锁）</option>
+                    <option value="upscaled_8k" id="opt8k">8K 超分（需 Ultra 解锁）</option>
                   </select>
                 </div>
                 <div class="field">
@@ -1286,7 +1276,7 @@
                   </div>
                 </div>
                 <div class="field">
-                  <label>自定义每日主额度上限（0 = 自动按会员档位估算）</label>
+                  <label>自定义 Flow 每日主额度上限（0 = 按会员档位自动套用）</label>
                   <input type="number" id="cfgDailyLimit" min="0" max="5000" placeholder="0 = 自动" />
                 </div>
                 <div class="field">
@@ -1299,10 +1289,10 @@
                 </div>
               </div>
 
-              <div class="setting-row" style="padding: 12px 0 0; margin-top: 12px; border-top: 1px solid var(--border); border-bottom: none;">
+              <div class="setting-row" style="padding: 11px 0 0; margin-top: 11px; border-top: 1px solid var(--border); border-bottom: none;">
                 <div class="setting-info">
                   <div class="setting-name">超过 4 并发自动压至 4 张（全接入软件通用）</div>
-                  <div class="setting-hint">开启后当插件或软件同时涌入 5 张及以上并发时，自动压回 4 张并拦截多余请求</div>
+                  <div class="setting-hint">开启后当软件同时涌入 5 张及以上并发时，自动压回 4 张并拦截多余请求</div>
                 </div>
                 <div class="setting-ctrl" style="min-width: auto;">
                   <label class="toggle">
@@ -1314,12 +1304,12 @@
             </div>
           </div>
 
-          <!-- 服务维护与数据目录 -->
+          <!-- 维护与服务控制 -->
           <div class="section-card" style="margin-bottom: 0;">
             <div class="section-head">
               <div class="section-head-left">
                 <h2 class="section-title">维护与服务控制</h2>
-                <span class="section-desc" id="dataDirHint">本地配置与日志全部保存在软件目录内</span>
+                <span class="section-desc" id="dataDirHint"></span>
               </div>
             </div>
             <div class="section-body">
@@ -1327,12 +1317,144 @@
                 <div class="btn-row">
                   <button id="btnRestartBackend">重启后台服务</button>
                   <button id="btnOpenDataDir">打开配置与日志目录</button>
-                  <button id="btnOpenOutputSet">打开出图目录</button>
-                  <button id="btnCleanRefsSet">清理临时参考图</button>
+                  <button id="btnCleanRefsSet">清理临时图</button>
                   <button id="btnResetConfig">恢复默认设置</button>
                 </div>
+                <button class="danger" id="btnShutdownSet">彻底退出软件</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 板块四：使用须知 ==================== -->
+        <section class="tab-panel" id="tab-guide" role="tabpanel">
+          <!-- 1. 软件安全与零反代说明 -->
+          <div class="section-card">
+            <div class="section-head">
+              <h2 class="section-title">一、软件原理与账号安全（非反代 · 绝不盗号）</h2>
+            </div>
+            <div class="section-body">
+              <ul class="guide-list">
+                <li><b>完全不是中转站反代或 Cookie 抓包池</b>：FlowBridge 采用的是<b>纯本机回环监听（127.0.0.1）+ 本机真实浏览器自动化（CDP）</b>。所有请求仅在你自己电脑内部流转，直接驱动你电脑上打开的真实 Chrome / Edge 在官方网页按正常节奏点击上传与生成，全程使用你自己的电脑、浏览器与网络 IP，不触碰中转站反代封号红线。</li>
+                <li><b>100% 本地闭环，绝不盗用账号</b>：本软件无任何自建后端或第三方服务器，不读取你的账号密码、不导出或上传 Cookie；自动识别会员档位与用量也只保存档位标签与百分比数字，<b>绝不落盘姓名和邮箱</b>。登录态由浏览器加密保存在你本地独立目录 <code>~/.flow-mcp/chrome-profile</code> 中，代码全量开源随时可审。</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- 2. 生图渠道选择与各自额度池 -->
+          <div class="section-card">
+            <div class="section-head">
+              <div class="section-head-left">
+                <h2 class="section-title">二、双生图渠道对比与额度池（推荐 Flow 主力 + Gemini 兜底）</h2>
+              </div>
+              <span class="tier-badge tier-pro">两套额度池完全独立</span>
+            </div>
+            <div class="section-body">
+              <p class="guide-text">
+                同一个 Google 账号在 <b>Google Flow</b> 与 <b>Gemini 网页版</b> 上拥有两套互不扣减的独立生图额度（哪怕免费账号两头也各有免费额度）。<b>推荐在「运行」页选择「Flow 优先 · Gemini 兜底」</b>：平时主力用 Google Flow（稳、支持 14 种比例与 x4 并发、默认无水印），一旦 Flow 当日撞限自动无缝切到 Gemini 网页版继续出图。
+              </p>
+              <table class="guide-table">
+                <thead>
+                  <tr>
+                    <th>渠道与账号档位</th>
+                    <th>参考额度池（生图均不扣视频积分）</th>
+                    <th>最高画质 / 比例 / 水印</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Flow · 免费号 (Free)</td>
+                    <td>24h 滚动：1K 原生约 <b>20 张/日</b> · 2K 放大约 <b>200 次/日</b></td>
+                    <td>1K 原生 / 2K 放大 · 14 比例 · 默认无可见水印</td>
+                  </tr>
+                  <tr>
+                    <td>Flow · AI Plus / Pro</td>
+                    <td>24h 滚动：1K 原生约 <b>150 张/日</b> · 2K 原生约 <b>75 张/日</b> · 2K 放大 500 次</td>
+                    <td>原生 2K · 14 比例 · 默认无可见水印</td>
+                  </tr>
+                  <tr>
+                    <td>Flow · AI Ultra</td>
+                    <td>24h 滚动：1K <b>600</b> · 2K <b>300</b> · 4K <b>200</b> · 8K <b>50 张/日</b></td>
+                    <td>最高 <b>8K 超分全解锁</b> · 14 比例 · 无可见水印</td>
+                  </tr>
+                  <tr>
+                    <td>Gemini 网页版 (全档位)</td>
+                    <td><b>5 小时滚动窗口 + 周上限</b>动态算力池（Pro 约为免费号 4 倍，Ultra 为 Pro 5 倍；面板直读官网实时 %）</td>
+                    <td>自适应 <b>1K～2K</b>（无 4K/8K）· 5 比例 · Pro 可在官网关可见星标水印</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p class="guide-text" style="margin-top: 8px;">
+                <b>关于额度统计说明：</b>Google Flow 官网不公开每日剩余张数接口，因此 Flow 进度条仅统计经由本软件成功生成的张数（如果你在浏览器里另外生过图不会被自动计入）；Gemini 网页版进度条则直接读取官网 <code>/usage</code> 页面，你在手机、网页和本软件消耗的额度都会全端实时同步。
+              </p>
+            </div>
+          </div>
+
+          <!-- 3. 绝不消耗 Flow 视频积分 -->
+          <div class="section-card">
+            <div class="section-head">
+              <h2 class="section-title">三、绝不消耗 Google Flow 视频积分（Credits）</h2>
+            </div>
+            <div class="section-body">
+              <p class="guide-text">
+                网关与底层内核在代码层面写死 <b><code>max_credits: 0</code></b>，每次提交前都会校验页面报价必须为 <code>0 credits</code>，<b>绝不会调用或误扣你每月的 Google Flow 视频积分</b>。你可以把宝贵的视频积分留着做视频，生图与放大完全走 0 积分额度池。
+              </p>
+            </div>
+          </div>
+
+          <!-- 4. 平台自身并发与限制（平台自身缺陷） -->
+          <div class="section-card">
+            <div class="section-head">
+              <h2 class="section-title">四、平台自身并发限制与已知缺陷（非本软件问题）</h2>
+            </div>
+            <div class="section-body">
+              <ul class="guide-list">
+                <li><b>Google Flow 平台自身限制</b>：
+                  (1) 单次最多支持 <b>4 并发（x4）</b>——网关已在本地 HTTP 层做全软件通用调度（1.4 秒内同图连发 2～4 张自动合并成 Flow x2/x3/x4 提速；同时涌入 ≥ 5 张并发自动压回 4 张并拦截多余请求）；
+                  (2) <b>4K / 8K 放大为 Ultra 专属</b>，Pro/Plus/Free 自动锁定最高 2K；
+                  (3) <code>Nano Banana 2 Lite</code> 仅支持 5 种经典比例（非常规比例网关会自动对齐）；
+                  (4) 首次上传参考图会弹出 <code>Rights to use this image</code> 版权协议（本软件已内置自动检测并点击 <code>I agree</code>，若改版未点掉会自动置顶提醒你手点）；
+                  (5) 触发 Google 安全策略拒画不计次；单张耗时几十秒属官网正常渲染节奏。
+                </li>
+                <li><b>Gemini 网页版平台自身限制</b>：
+                  (1) 网页端<b>仅支持 x1 单张串行</b>，不支持 Flow 那种一次 x4 并行出图；
+                  (2) 仅支持 <b>5 种比例</b>（<code>1:1 / 4:3 / 3:4 / 16:9 / 9:16</code>），且没有手动 4K / 8K 开关（仅自适应 1K～2K）；
+                  (3) 免费号默认会在右下角带可见四角星水印，Pro 账号可在 Gemini 网页端 <code>Settings → Media watermark</code> 切为 <code>Off</code> 彻底关闭可见水印；
+                  (4) 底层偏对话形态，极少数含糊提示词可能偶发只回纯文字而不出图；5 小时窗口用满后需等待官网倒计时恢复。
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- 5. 其他实用须知 -->
+          <div class="section-card">
+            <div class="section-head">
+              <h2 class="section-title">五、出图尺寸、硬盘保护与进程清理须知</h2>
+            </div>
+            <div class="section-body">
+              <ul class="guide-list">
+                <li><b>修图软件的尺寸算法</b>：网关优先遵循客户端传来的比例，未指定则读取参考图真实像素匹配最近比例。像「修图轮椅」遇到非常规 PS 选区时会由插件自身先扩成 <code>1:1</code> 发图、生成后再裁切贴回选区，属于插件正常机制。</li>
+                <li><b>防硬盘写满自动清理</b>：所有生成图默认保存在你指定的出图文件夹内，上限默认 <b>10 GB</b>（可在「设置」页自由调大或调小，但不得低于 <b>1 GB</b>），超出后自动按时间清理最旧出图；当硬盘剩余空间不足 1 GB 时面板会自动预警。</li>
+                <li><b>彻底退出零残留</b>：本程序内置 Windows Job Object 进程组托管，彻底退出后会立刻关闭全部后台服务与端口，不留常驻垃圾进程。</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- 6. 开源仓库 -->
+          <div class="section-card" style="margin-bottom: 0;">
+            <div class="section-head">
+              <h2 class="section-title">六、开源仓库与版本更新</h2>
+            </div>
+            <div class="section-body">
+              <div class="repo-row">
+                <div>
+                  <div class="section-desc">GitHub 开源项目地址（ISC License · 底层基于 GTAI-1/flow-mcp）</div>
+                  <div class="repo-link">https://github.com/arr1chino/FlowBridge</div>
+                </div>
                 <div class="btn-row">
-                  <button class="danger" id="btnShutdownSet">彻底退出软件</button>
+                  <button class="primary sm" onclick="openRepoUrl('https://github.com/arr1chino/FlowBridge')">打开 GitHub 仓库</button>
+                  <button class="sm" onclick="openRepoUrl('https://github.com/arr1chino/FlowBridge/releases')">查看 Releases 更新</button>
+                  <button class="sm" onclick="copyRaw('https://github.com/arr1chino/FlowBridge')">复制链接</button>
                 </div>
               </div>
             </div>
@@ -1342,14 +1464,26 @@
       </div>
     </main>
 
-    <!-- 底部精简固定栏 -->
+    <!-- 底部固定精简栏（已删除死守 0 积分；彻底退出带确认弹窗，隐藏托盘直接执行） -->
     <footer class="footerbar">
-      <span class="footer-summary" id="footerSummary">127.0.0.1:8788 · 本地直连驱动 · 死守 0 积分</span>
+      <span class="footer-summary" id="footerSummary">http://127.0.0.1:8788/ · Flow 优先 · NB3 · 2K 高清</span>
       <div class="btn-row">
         <button class="sm" id="btnHide">隐藏到托盘</button>
         <button class="sm danger" id="btnShutdown">彻底退出</button>
       </div>
     </footer>
+  </div>
+
+  <!-- 主题适配确认 / 警告弹窗 -->
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-head" id="modalTitle">确认操作</div>
+      <div class="modal-body" id="modalBody">确定要继续吗？</div>
+      <div class="modal-foot">
+        <button id="modalCancel">取消</button>
+        <button class="primary" id="modalOk">确定</button>
+      </div>
+    </div>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -1362,6 +1496,7 @@
     let clearedLogCount = 0;
     let lastLogsCache = [];
     let currentThemeMode = localStorage.getItem("fb_theme_mode") || "dark";
+    let modalResolve = null;
 
     const SUN_SVG = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
     const MOON_SVG = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
@@ -1382,6 +1517,40 @@
         .replace(/"/g, "&quot;");
     }
 
+    function showDialog({ title, message, okText = "确定", cancelText = "取消", danger = false, alertOnly = false }) {
+      return new Promise((resolve) => {
+        modalResolve = resolve;
+        document.getElementById("modalTitle").textContent = title;
+        document.getElementById("modalBody").textContent = message;
+        const okBtn = document.getElementById("modalOk");
+        const cancelBtn = document.getElementById("modalCancel");
+        okBtn.textContent = okText;
+        okBtn.className = danger ? "danger" : "primary";
+        cancelBtn.textContent = cancelText;
+        cancelBtn.style.display = alertOnly ? "none" : "inline-flex";
+        document.getElementById("modalBackdrop").classList.add("open");
+        okBtn.focus();
+      });
+    }
+
+    function closeDialog(result) {
+      document.getElementById("modalBackdrop").classList.remove("open");
+      if (modalResolve) {
+        const fn = modalResolve;
+        modalResolve = null;
+        fn(result);
+      }
+    }
+
+    document.getElementById("modalOk").addEventListener("click", () => closeDialog(true));
+    document.getElementById("modalCancel").addEventListener("click", () => closeDialog(false));
+    document.getElementById("modalBackdrop").addEventListener("click", (e) => {
+      if (e.target === e.currentTarget) closeDialog(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && modalResolve) closeDialog(false);
+    });
+
     async function copyRaw(text) {
       try {
         await navigator.clipboard.writeText(text);
@@ -1396,7 +1565,6 @@
         showToast("已复制: " + text);
       }
     }
-
     function copyInput(id) {
       const el = document.getElementById(id);
       copyRaw((el.value || el.textContent || "").trim());
@@ -1413,7 +1581,16 @@
       return data;
     }
 
-    // ---------- 标签切换 ----------
+    async function openRepoUrl(url) {
+      try {
+        await api("/api/panel/open-url", "POST", { url });
+      } catch (e) {
+        copyRaw(url);
+        showToast("已复制链接: " + url);
+      }
+    }
+
+    // ---------- 导航切换 ----------
     function switchTab(tabName) {
       currentTab = tabName;
       document.querySelectorAll(".nav-tab").forEach((btn) => {
@@ -1426,12 +1603,11 @@
       });
       document.querySelector(".main-scroll").scrollTop = 0;
     }
-
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    // ---------- 主题系统（暗夜 / 明亮 / 跟随系统） ----------
+    // ---------- 双主题系统 ----------
     function resolveEffectiveTheme(mode) {
       if (mode === "light") return "light";
       if (mode === "system") {
@@ -1439,7 +1615,6 @@
       }
       return "dark";
     }
-
     function applyThemeUI(mode) {
       currentThemeMode = ["dark", "light", "system"].includes(mode) ? mode : "dark";
       try { localStorage.setItem("fb_theme_mode", currentThemeMode); } catch {}
@@ -1451,7 +1626,6 @@
         b.classList.toggle("active", b.dataset.themeChoice === currentThemeMode);
       });
     }
-
     async function setThemeMode(mode) {
       applyThemeUI(mode);
       try {
@@ -1462,27 +1636,45 @@
         showToast("保存主题失败: " + e.message);
       }
     }
-
     document.querySelectorAll("#themeSeg button").forEach((btn) => {
       btn.addEventListener("click", () => setThemeMode(btn.dataset.themeChoice));
     });
-
     document.getElementById("btnQuickTheme").addEventListener("click", () => {
       const eff = resolveEffectiveTheme(currentThemeMode);
       setThemeMode(eff === "dark" ? "light" : "dark");
     });
-
     if (window.matchMedia) {
       window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
         if (currentThemeMode === "system") applyThemeUI("system");
       });
     }
 
-    // ---------- 渲染函数 ----------
+    // ---------- 方案一：全局出图引擎切换 ----------
+    function engineShortLabel(mode) {
+      if (mode === "flow_only") return "仅用 Flow";
+      if (mode === "gemini_web_only") return "仅用 Gemini 网页版";
+      return "Flow 优先兜底";
+    }
+    document.querySelectorAll("#engineSeg button").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const mode = btn.dataset.engine;
+        document.querySelectorAll("#engineSeg button").forEach((b) => b.classList.toggle("active", b === btn));
+        try {
+          await api("/api/panel/engine", "POST", { engineMode: mode });
+          showToast("已切换出图引擎：" + engineShortLabel(mode));
+          refreshState(false);
+        } catch (e) {
+          showToast("切换引擎失败: " + e.message);
+        }
+      });
+    });
+
+    // ---------- 渲染 ----------
     function qualityLabel(q) {
       if (q === "original") return "1K 原图";
       if (q === "upscaled_4k") return "4K 超分";
       if (q === "upscaled_8k") return "8K 超分";
+      if (q === "auto") return "1K~2K 自适应";
       return "2K 高清";
     }
 
@@ -1509,52 +1701,48 @@
       if (atBottom) box.scrollTop = box.scrollHeight;
     }
 
-    function renderAccountAndQuota(s) {
+    function renderQuotasAndStorage(s) {
       const acc = s.account || { tier: "unknown", spec: { label: "待检测", badge: "WAIT", maxResolutionLabel: "2K（待检测）" } };
       const spec = acc.spec || { label: "待检测", badge: "WAIT", maxResolutionLabel: "2K" };
-      const usage = s.usage || { totalImages: 0, byModel: {}, savedUsd: 0, savedCny: 0, bars: [] };
+      const usage = s.usage || { totalImages: 0, byModel: {}, bars: [] };
+      const gu = s.geminiUsage || {};
+      const st = s.storage || null;
       const isUltra = acc.tier === "ultra";
 
-      // 同步“配置”与“运行”两处的会员徽章
       for (const id of ["setupTierBadge", "runTierBadge"]) {
         const el = document.getElementById(id);
         el.className = "tier-badge tier-" + (acc.tier || "unknown");
         el.textContent = spec.badge + " · " + spec.label;
       }
       document.getElementById("setupUnlockText").textContent = "已解锁：" + (spec.maxResolutionLabel || "2K");
-      document.getElementById("runTierUnlock").textContent = "已解锁：" + (spec.maxResolutionLabel || "2K");
-      document.getElementById("setupCreditsText").textContent =
-        typeof acc.creditsRemaining === "number"
-          ? "视频积分 " + acc.creditsRemaining.toLocaleString("en-US") + "（生图 0 消耗）"
-          : "登录 Flow 后自动识别会员权限";
 
-      // 动态锁定/解锁“设置”里的 4K/8K 画质下拉项
+      // 设置页画质权限自动锁/解锁
       const opt2k = document.getElementById("opt2k");
       const opt1k = document.getElementById("opt1k");
       const opt4k = document.getElementById("opt4k");
       const opt8k = document.getElementById("opt8k");
       if (acc.tier === "free") {
-        opt2k.textContent = "2K 放大（Free 200 次/日 · 0 积分）";
-        opt1k.textContent = "1K 原生（Free 20 张/日 · 0 积分）";
+        opt2k.textContent = "2K 放大（Free 200 次/日）";
+        opt1k.textContent = "1K 原生（Free 20 张/日）";
       } else if (isUltra) {
-        opt2k.textContent = "2K 原生高清（Ultra 300 张/日 · 0 积分）";
-        opt1k.textContent = "1K 原生极速（Ultra 600 张/日 · 0 积分）";
+        opt2k.textContent = "2K 原生高清（Ultra 300 张/日）";
+        opt1k.textContent = "1K 原生极速（Ultra 600 张/日）";
       } else if (acc.tier === "pro" || acc.tier === "plus") {
-        opt2k.textContent = "2K 原生高清（" + spec.badge + " 75 张/日 · 0 积分）";
-        opt1k.textContent = "1K 原生极速（" + spec.badge + " 150 张/日 · 0 积分）";
+        opt2k.textContent = "2K 原生高清（" + spec.badge + " 75 张/日）";
+        opt1k.textContent = "1K 原生极速（" + spec.badge + " 150 张/日）";
       } else {
-        opt2k.textContent = "2K 高清（推荐 · 0 积分）";
-        opt1k.textContent = "1K 原图极速（出图最快）";
+        opt2k.textContent = "2K 高清（推荐）";
+        opt1k.textContent = "1K 原图极速";
       }
       opt4k.disabled = !isUltra;
       opt8k.disabled = !isUltra;
       opt4k.textContent = isUltra ? "4K 超分（Ultra 已解锁 · 200 张/日）" : "4K 超分（未解锁 · 需 Google AI Ultra）";
       opt8k.textContent = isUltra ? "8K 超分（Ultra 已解锁 · 50 张/日）" : "8K 超分（未解锁 · 需 Google AI Ultra）";
       document.getElementById("qualityFieldLabel").textContent = isUltra
-        ? "默认下载画质（Ultra 已全解锁 1K / 2K / 4K / 8K）"
-        : "默认下载画质（" + spec.badge + " 自动锁至 2K，4K/8K 需 Ultra）";
+        ? "Flow 默认下载画质（Ultra 已全解锁 1K / 2K / 4K / 8K）"
+        : "Flow 默认下载画质（" + spec.badge + " 自动锁至 2K，4K/8K 需 Ultra）";
 
-      // 进度条
+      // Flow 额度进度条
       const barsEl = document.getElementById("quotaBars");
       barsEl.innerHTML = "";
       for (const bar of usage.bars || []) {
@@ -1570,20 +1758,70 @@
           '<div class="q-track"><div class="' + fillClass + '" style="width:' + pct + '%"></div></div>';
         barsEl.appendChild(row);
       }
-
-      // KPI 指标
-      document.getElementById("kpiTotal").textContent = (usage.totalImages || 0) + " 张";
       const modelEntries = Object.entries(usage.byModel || {});
-      document.getElementById("kpiModelDist").textContent = modelEntries.length
-        ? modelEntries.map(([k, v]) => k.replace("Nano Banana ", "NB") + "×" + v).join(" · ")
-        : "暂无出图记录";
-      document.getElementById("kpiSaved").textContent = "¥" + Number(usage.savedCny || 0).toFixed(2);
-      document.getElementById("kpiSavedUsd").textContent = "$" + Number(usage.savedUsd || 0).toFixed(2) + " · 失败不计";
-      document.getElementById("kpiCredits").textContent =
-        typeof acc.creditsRemaining === "number" ? acc.creditsRemaining.toLocaleString("en-US") : "--";
-      document.getElementById("kpiCreditsReset").textContent = acc.creditsResetText
-        ? acc.creditsResetText
-        : "生图 0 积分消耗";
+      const dist = modelEntries.length
+        ? "（" + modelEntries.map(([k, v]) => k.replace("Nano Banana ", "NB") + "×" + v).join(" · ") + "）"
+        : "";
+      document.getElementById("flowTodayDist").textContent = "今日经本软件出图：" + (usage.totalImages || 0) + " 张" + dist;
+
+      // Gemini 网页版官方实时用量百分比
+      const curPct = typeof gu.currentPercent === "number" ? gu.currentPercent : null;
+      const wkPct = typeof gu.weeklyPercent === "number" ? gu.weeklyPercent : null;
+      const gCurFill = document.getElementById("gCurFill");
+      const gWkFill = document.getElementById("gWkFill");
+      if (curPct !== null) {
+        document.getElementById("gCurText").textContent = curPct + "% 已用" + (gu.currentResetText ? " · " + gu.currentResetText : "");
+        gCurFill.style.width = Math.min(100, curPct) + "%";
+        gCurFill.className = curPct >= 95 ? "q-fill full" : curPct >= 75 ? "q-fill warn" : "q-fill";
+      } else {
+        document.getElementById("gCurText").textContent = gu.error ? "待连接" : "点右上角刷新";
+        gCurFill.style.width = "0%";
+      }
+      if (wkPct !== null) {
+        document.getElementById("gWkText").textContent = wkPct + "% 已用" + (gu.weeklyResetText ? " · " + gu.weeklyResetText : "");
+        gWkFill.style.width = Math.min(100, wkPct) + "%";
+        gWkFill.className = wkPct >= 95 ? "q-fill full" : wkPct >= 75 ? "q-fill warn" : "q-fill";
+      } else {
+        document.getElementById("gWkText").textContent = "--";
+        gWkFill.style.width = "0%";
+      }
+      const wmBadge = document.getElementById("geminiWmBadge");
+      if (gu.watermarkOff === true) {
+        wmBadge.className = "tier-badge tier-plus";
+        wmBadge.textContent = "无可见水印";
+      } else if (gu.watermarkOff === false) {
+        wmBadge.className = "tier-badge tier-unknown";
+        wmBadge.textContent = "可见水印已开";
+      } else {
+        wmBadge.className = "tier-badge tier-free";
+        wmBadge.textContent = "官方全端同步";
+      }
+      document.getElementById("gTierHint").textContent = gu.tier ? "档位：" + gu.tier : "";
+      document.getElementById("gResetSummary").textContent = gu.checkedAt
+        ? "同步于 " + new Date(gu.checkedAt).toLocaleTimeString() + "（全端真实已用）"
+        : "直读 gemini.google.com/usage 全端实时百分比";
+
+      // 磁盘存储空间展示与低空间警告
+      if (st) {
+        const usedText = st.usedBytes >= 1024 * 1024 * 1024 ? st.usedGb + " GB" : st.usedMb + " MB";
+        document.getElementById("storageRunHint").textContent =
+          "出图占用 " + usedText + " / " + st.maxGb + " GB（" + st.fileCount + " 张）";
+        document.getElementById("storageUsedLabel").textContent = usedText + " / " + st.maxGb + " GB（" + st.fileCount + " 张）";
+        document.getElementById("storageDiskFreeLabel").textContent =
+          st.diskFreeGb !== null ? "磁盘剩余 " + st.diskFreeGb + " GB" : "磁盘剩余 --";
+        const bar = document.getElementById("storageBarFill");
+        bar.style.width = st.usedPercent + "%";
+        bar.className = st.usedPercent >= 95 ? "q-fill full" : st.usedPercent >= 80 ? "q-fill warn" : "q-fill";
+
+        const lowDisk = document.getElementById("lowDiskBanner");
+        if (st.lowDiskWarning) {
+          lowDisk.style.display = "flex";
+          document.getElementById("lowDiskText").textContent =
+            "磁盘空间警告：当前出图目录（" + st.outputDir + "）所在分区剩余空间仅 " + st.diskFreeGb + " GB（不足 1 GB），请尽快清理磁盘或更换出图目录！";
+        } else {
+          lowDisk.style.display = "none";
+        }
+      }
     }
 
     function renderSizeTrace(trace) {
@@ -1593,16 +1831,16 @@
         timeEl.textContent = "等待首次请求";
         return;
       }
-      timeEl.textContent = "记录于 " + trace.time + " · x" + (trace.variants || 1);
+      timeEl.textContent = (trace.engine || "Google Flow") + " · " + trace.time + " · x" + (trace.variants || 1);
       const notes = [trace.aspectDowngradedNote, trace.qualityDowngradedNote].filter(Boolean);
       body.innerHTML =
         '<div class="trace-row">' +
-        '<div class="trace-cell"><small>模型路由（客户端 → Flow）</small><span>' + escapeHtml(trace.clientModel) + " → " + escapeHtml(trace.flowModel) + "</span></div>" +
-        '<div class="trace-cell"><small>请求尺寸 / 参考图实测</small><span>' + escapeHtml(trace.requestedAspectRaw) + " / " + escapeHtml(trace.refDimensions) + "</span></div>" +
-        '<div class="trace-cell"><small>Flow 提交比例 & 画质</small><span>' + escapeHtml(trace.mappedAspect) + " · " + escapeHtml(qualityLabel(trace.qualityApplied)) + "</span></div>" +
+        '<div class="trace-cell"><small>实际通道与模型</small><span>' + escapeHtml((trace.engine || "Flow") + " · " + trace.flowModel) + "</span></div>" +
+        '<div class="trace-cell"><small>请求尺寸 / 参考图实测</small><span>' + escapeHtml(trace.requestedAspectRaw + " / " + trace.refDimensions) + "</span></div>" +
+        '<div class="trace-cell"><small>提交比例 & 画质</small><span>' + escapeHtml(trace.mappedAspect + " · " + qualityLabel(trace.qualityApplied)) + "</span></div>" +
         '<div class="trace-cell"><small>最终回传图像像素</small><span>' + escapeHtml(trace.outputDimensions) + "</span></div>" +
         "</div>" +
-        (notes.length ? '<div class="notice-bar warn" style="margin-top:10px;"><span>自动适配提示：' + escapeHtml(notes.join("；")) + "</span></div>" : "");
+        (notes.length ? '<div class="notice-bar warn" style="margin-top:9px;"><span>自动适配提示：' + escapeHtml(notes.join("；")) + "</span></div>" : "");
     }
 
     function setStepState(idPrefix, state, subText, stepNo) {
@@ -1620,26 +1858,34 @@
       const conc = s.concurrency || { activeImages: 0, maxConcurrency: 4, mergedBatches: 0, clampedCount: 0, elapsedSec: 0 };
       const fl = s.flow || {};
       const acc = s.account || { tier: "unknown", spec: { badge: "WAIT", maxResolutionLabel: "待检测" } };
+      const engineMode = cfg.engineMode || "flow_prefer";
 
-      if (cfg.theme && cfg.theme !== currentThemeMode) {
-        applyThemeUI(cfg.theme);
-      }
+      if (cfg.theme && cfg.theme !== currentThemeMode) applyThemeUI(cfg.theme);
 
-      document.getElementById("verPill").textContent = "v" + (s.version || "1.2.0");
+      document.getElementById("verPill").textContent = "v" + (s.version || "1.3.0");
       document.getElementById("gwPortText").textContent = ":" + ports.port;
       document.getElementById("mcpPortText").textContent = ":" + ports.flowMcpPort;
       document.getElementById("cdpPortText").textContent = "CDP :" + ports.cdpPort;
       document.getElementById("urlVal").value = "http://" + cfg.host + ":" + ports.port + "/";
       document.getElementById("gwModeText").textContent =
-        (cfg.defaultModel || "Nano Banana 3").replace("Nano Banana ", "NB") + " · " + qualityLabel(cfg.defaultDownloadQuality) + " · 0 积分";
-      document.getElementById("outputPathHint").textContent = s.outputRoot ? "出图：" + s.outputRoot : "";
+        engineMode === "gemini_web_only"
+          ? "Gemini 网页版 · 1K~2K"
+          : (cfg.defaultModel || "Nano Banana 3").replace("Nano Banana ", "NB") + " · " + qualityLabel(cfg.defaultDownloadQuality);
       document.getElementById("dataDirHint").textContent = s.dataDir ? "目录：" + s.dataDir : "";
       document.getElementById("portRestartBanner").style.display = s.portsPendingRestart ? "flex" : "none";
 
-      // 运行总览 4 格与并发
-      document.getElementById("concMeter").textContent = conc.activeImages + " / " + conc.maxConcurrency;
+      // 同步引擎切换条高亮
+      document.querySelectorAll("#engineSeg button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.engine === engineMode);
+      });
+      document.getElementById("concCapHint").textContent = engineMode === "gemini_web_only" ? "网页版串行" : "上限 4";
+      document.getElementById("concMeter").textContent =
+        engineMode === "gemini_web_only" ? conc.activeImages + " / 1" : conc.activeImages + " / " + conc.maxConcurrency;
       document.getElementById("concDot").className = conc.activeImages > 0 ? "dot warn" : "dot ok";
-      document.getElementById("concStats").textContent = "已合并 " + conc.mergedBatches + " 批 · 已压限 " + conc.clampedCount + " 张";
+      document.getElementById("concStats").textContent =
+        engineMode === "gemini_web_only"
+          ? "Gemini 网页版为 x1 单张串行"
+          : "已合并 " + conc.mergedBatches + " 批 · 已压限 " + conc.clampedCount + " 张";
 
       const runBadge = document.getElementById("runTabBadge");
       runBadge.textContent = conc.activeImages + "/" + conc.maxConcurrency;
@@ -1661,7 +1907,6 @@
         alertBar.style.display = "none";
       }
 
-      // Flow 状态（配置页与运行页同步）
       let flowDotClass = "dot";
       let flowTitle = "待检测";
       let flowDesc = "点击按钮启动独立 Flow 浏览器";
@@ -1681,7 +1926,7 @@
       } else if (hasBlockingDialog) {
         flowDotClass = "dot warn";
         flowTitle = "有待确认协议弹窗";
-        flowDesc = "请点「检查并清理 Flow 协议」自动处理，或在 Flow 窗口手动点掉";
+        flowDesc = "请点「检查并清理 Flow 协议」自动处理";
       } else if (!fl.inProject) {
         flowDotClass = "dot warn";
         flowTitle = "已登录 · 未进项目";
@@ -1700,7 +1945,6 @@
       document.getElementById("setupFlowText").textContent = flowTitle;
       document.getElementById("setupFlowSub").textContent = flowDesc;
 
-      // 板块一三步准备度
       setStepState("stepSvc", s.flowMcpAlive ? "done" : "warn", s.flowMcpAlive ? "网关 :" + ports.port + " · 内核 :" + ports.flowMcpPort + " 正常" : "等待内核就绪", 1);
       setStepState(
         "stepFlow",
@@ -1711,12 +1955,11 @@
       const tierDetected = acc.tier && acc.tier !== "unknown";
       setStepState("stepTier", tierDetected ? "done" : "", tierDetected ? (acc.spec.badge + " · " + acc.spec.maxResolutionLabel) : "登录后自动识别", 3);
 
-      // 顶栏状态 & 底栏摘要
       const topDot = document.getElementById("topDot");
       const topStatus = document.getElementById("topStatus");
       if (conc.activeImages > 0) {
         topDot.className = "dot warn";
-        topStatus.textContent = "出图中 " + conc.activeImages + "/4 (" + conc.elapsedSec + "s)";
+        topStatus.textContent = "出图中 " + conc.activeImages + " 张 (" + conc.elapsedSec + "s)";
       } else if (flowReady) {
         topDot.className = "dot ok";
         topStatus.textContent = "已就绪 · 待命中";
@@ -1725,16 +1968,16 @@
         topStatus.textContent = "待完成配置";
       }
 
+      // 底栏摘要（已删除“死守 0 积分”）
       document.getElementById("footerSummary").textContent =
         "http://" + cfg.host + ":" + ports.port + "/ · " +
+        engineShortLabel(engineMode) + " · " +
         (cfg.defaultModel || "Nano Banana 3") + " · " +
-        qualityLabel(cfg.defaultDownloadQuality) + " · " +
-        (tierDetected ? acc.spec.badge : "待检测") + " · 死守 0 积分";
+        qualityLabel(cfg.defaultDownloadQuality);
 
-      renderAccountAndQuota(s);
+      renderQuotasAndStorage(s);
       renderSizeTrace(s.lastSizeTrace);
 
-      // 同步“配置”表单
       if (!dirtySetup) {
         document.getElementById("cfgApiKey").value = cfg.apiKeyHint || "sk-flow-local";
         document.getElementById("cfgProjectName").value = cfg.flowProjectName || "FlowBridgeNB3";
@@ -1757,8 +2000,9 @@
         sel.value = cfg.customBrowserPath || "";
       }
 
-      // 同步“设置”表单
       if (!dirtySettings) {
+        document.getElementById("cfgOutputDir").value = s.outputRoot || cfg.outputDir || "";
+        document.getElementById("cfgMaxStorageGb").value = cfg.maxOutputStorageGb ?? 10;
         document.getElementById("cfgModel").value = cfg.defaultModel || "Nano Banana 3";
         const qSel = document.getElementById("cfgQuality");
         const desiredQ = cfg.defaultDownloadQuality || "upscaled";
@@ -1792,18 +2036,17 @@
       }
     }
 
-    // 表单脏标记
     for (const id of ["cfgBrowser", "cfgProjectName", "cfgApiKey", "cfgPort", "cfgMcpPort", "cfgCdpPort"]) {
       document.getElementById(id).addEventListener("change", () => { dirtySetup = true; });
     }
-    for (const id of ["cfgModel", "cfgQuality", "cfgPauseMin", "cfgPauseMax", "cfgCloseAction", "cfgDailyLimit", "cfgCoalesceMs", "cfgTimeoutSec", "cfgEnforce4", "cfgCloseBrowser"]) {
+    for (const id of ["cfgOutputDir", "cfgMaxStorageGb", "cfgModel", "cfgQuality", "cfgPauseMin", "cfgPauseMax", "cfgCloseAction", "cfgDailyLimit", "cfgCoalesceMs", "cfgTimeoutSec", "cfgEnforce4", "cfgCloseBrowser"]) {
       document.getElementById(id).addEventListener("change", () => {
         dirtySettings = true;
         document.getElementById("dirtyPill").classList.add("show");
       });
     }
 
-    // ---------- 交互事件 ----------
+    // ---------- 交互动作 ----------
     document.getElementById("btnSaveSetup").addEventListener("click", async () => {
       try {
         const r = await api("/api/panel/config", "POST", {
@@ -1823,8 +2066,21 @@
     });
 
     document.getElementById("btnSaveSettings").addEventListener("click", async () => {
+      const maxGb = Number(document.getElementById("cfgMaxStorageGb").value);
+      if (!Number.isFinite(maxGb) || maxGb < 1) {
+        await showDialog({
+          title: "出图容量上限过小",
+          message: "出图目录最大保留容量不得小于 1 GB（默认 10 GB），否则会导致刚生成的图片立刻被自动清理。请输入不小于 1 的数值。",
+          okText: "我知道了",
+          alertOnly: true,
+        });
+        document.getElementById("cfgMaxStorageGb").value = 1;
+        return;
+      }
       try {
-        await api("/api/panel/config", "POST", {
+        const r = await api("/api/panel/config", "POST", {
+          outputDir: document.getElementById("cfgOutputDir").value.trim(),
+          maxOutputStorageGb: maxGb,
           defaultModel: document.getElementById("cfgModel").value,
           defaultDownloadQuality: document.getElementById("cfgQuality").value,
           pauseMinSeconds: Number(document.getElementById("cfgPauseMin").value),
@@ -1838,10 +2094,45 @@
         });
         dirtySettings = false;
         document.getElementById("dirtyPill").classList.remove("show");
-        showToast("设置已保存并立即生效");
+        showToast(r.cleanedCount > 0 ? "设置已保存，并已自动清理 " + r.cleanedCount + " 张超出上限的旧图" : "设置已保存并立即生效");
         refreshState(false);
       } catch (e) {
-        showToast("保存失败: " + e.message);
+        await showDialog({ title: "保存失败", message: e.message, okText: "知道了", alertOnly: true });
+      }
+    });
+
+    document.getElementById("btnPickOutputDir").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "等待选择...";
+      try {
+        const r = await api("/api/panel/pick-output-dir", "POST", {});
+        if (!r.cancelled && r.outputDir) {
+          document.getElementById("cfgOutputDir").value = r.outputDir;
+          dirtySettings = false;
+          showToast("已切换出图目录：" + r.outputDir);
+          refreshState(false);
+        }
+      } catch (err) {
+        showToast("选择文件夹失败: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "选择文件夹";
+      }
+    });
+
+    document.getElementById("btnEnforceStorageNow").addEventListener("click", async () => {
+      const maxGb = Number(document.getElementById("cfgMaxStorageGb").value);
+      if (!Number.isFinite(maxGb) || maxGb < 1) {
+        await showDialog({ title: "容量上限不足 1 GB", message: "请先将保留容量设为不小于 1 GB 再执行检查清理。", okText: "知道了", alertOnly: true });
+        return;
+      }
+      try {
+        const r = await api("/api/panel/enforce-storage", "POST", {});
+        showToast(r.cleanedCount > 0 ? "已清理 " + r.cleanedCount + " 张旧图（释放 " + r.freedMb + " MB）" : "当前未超出上限，无需清理");
+        refreshState(false);
+      } catch (e) {
+        showToast("空间检查失败: " + e.message);
       }
     });
 
@@ -1862,7 +2153,7 @@
       btn.textContent = "识别中...";
       try {
         const r = await api("/api/panel/detect-account", "POST", {});
-        showToast("已识别：" + (r.account?.spec?.label || r.account?.tier) + "（已自动同步画质权限）");
+        showToast("已识别：" + (r.account?.spec?.label || r.account?.tier) + "（已同步画质权限）");
         dirtySettings = false;
         refreshState(true);
       } catch (e) {
@@ -1874,6 +2165,28 @@
     }
     document.getElementById("btnDetectAccountSetup").addEventListener("click", (e) => runDetectAccount(e.currentTarget));
     document.getElementById("btnDetectAccountRun").addEventListener("click", (e) => runDetectAccount(e.currentTarget));
+
+    document.getElementById("btnRefreshGeminiUsage").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "同步中...";
+      try {
+        const r = await api("/api/panel/detect-gemini-usage", "POST", {});
+        const gu = r.geminiUsage || {};
+        showToast(
+          typeof gu.currentPercent === "number"
+            ? "已同步 Gemini 网页版用量：5h 已用 " + gu.currentPercent + "% · 本周 " + (gu.weeklyPercent ?? "--") + "%"
+            : "已刷新 Gemini 网页版状态",
+        );
+        refreshState(false);
+      } catch (err) {
+        showToast("刷新失败: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    });
 
     document.getElementById("btnTestLocal").addEventListener("click", async (e) => {
       const btn = e.currentTarget;
@@ -1906,20 +2219,20 @@
     async function runCheckDialogs(btn) {
       const orig = btn.textContent;
       btn.disabled = true;
-      btn.textContent = "检测处理中...";
+      btn.textContent = "检测中...";
       try {
         const r = await api("/api/panel/check-dialogs", "POST", {});
         const dismissedCount = (r.dismissed || []).length;
         const remainList = r.remaining || [];
         if (r.clean) {
           const msg = dismissedCount > 0
-            ? "已自动帮您点掉 " + dismissedCount + " 个 Flow 协议弹窗，当前页面干净可生图！"
+            ? "已自动点掉 " + dismissedCount + " 个 Flow 协议弹窗，页面干净可生图！"
             : "检查通过：当前 Flow 页面没有未确认的协议弹窗。";
           showToast(msg);
           document.getElementById("dialogGuardHint").textContent = "✓ " + msg;
         } else {
           const titles = remainList.map((d) => "「" + (d.title || "未命名弹窗") + "」").join("、");
-          const warnMsg = "仍有 " + remainList.length + " 个弹窗无法自动处理（" + titles + "），已自动弹出 Flow 浏览器，请在浏览器里手动点完同意后再点「刷新状态」！";
+          const warnMsg = "仍有 " + remainList.length + " 个弹窗无法自动处理（" + titles + "），已自动弹出 Flow 浏览器，请在浏览器里手动点完同意后再刷新！";
           showToast(warnMsg);
           document.getElementById("dialogAlertBar").style.display = "flex";
           document.getElementById("dialogAlertText").innerHTML = "<b>需要你手动点击确认：</b>" + escapeHtml(warnMsg);
@@ -1952,20 +2265,32 @@
       showToast("状态已刷新");
     });
 
+    // 带确认弹窗：清零今日计数
     document.getElementById("btnResetUsage").addEventListener("click", async () => {
+      const ok = await showDialog({
+        title: "确认清零今日计数？",
+        message: "此操作仅将 FlowBridge 本地记录的今日出图张数归零，不会重置 Google 官方账号实际已用额度。确定要清零吗？",
+        okText: "确认清零",
+        danger: true,
+      });
+      if (!ok) return;
       try {
         await api("/api/panel/reset-usage", "POST", {});
-        showToast("今日额度计数已清零");
+        showToast("今日计数已清零");
         refreshState(false);
       } catch (e) {
         showToast("清零失败: " + e.message);
       }
     });
 
-    async function openOutput() {
-      try { await api("/api/panel/open-output", "POST", {}); } catch (e) { showToast("打开失败: " + e.message); }
-    }
-    async function cleanRefs() {
+    // 带确认弹窗：清理临时参考图
+    async function cleanRefsWithConfirm() {
+      const ok = await showDialog({
+        title: "确认清理临时参考图？",
+        message: "将删除本地缓存的垫图临时副本（不会删除你出图目录里的成品图）。如果当前没有正在排队的修图任务，可以安全清理。",
+        okText: "确认清理",
+      });
+      if (!ok) return;
       try {
         const r = await api("/api/panel/clean-refs", "POST", {});
         showToast("已清理 " + (r.removed || 0) + " 个临时参考图");
@@ -1973,6 +2298,16 @@
         showToast("清理失败: " + e.message);
       }
     }
+    document.getElementById("btnCleanRefsRun").addEventListener("click", cleanRefsWithConfirm);
+    document.getElementById("btnCleanRefsSet").addEventListener("click", cleanRefsWithConfirm);
+
+    // 打开用户自定义的出图目录
+    async function openOutput() {
+      try { await api("/api/panel/open-output", "POST", {}); } catch (e) { showToast("打开失败: " + e.message); }
+    }
+    document.getElementById("btnOpenOutputRun").addEventListener("click", openOutput);
+    document.getElementById("btnOpenOutputSet").addEventListener("click", openOutput);
+
     async function restartBackend() {
       try {
         await api("/api/panel/restart-backend", "POST", {});
@@ -1982,20 +2317,21 @@
         showToast("重启失败: " + e.message);
       }
     }
-    async function shutdownApp() {
-      try { await api("/api/panel/shutdown", "POST", {}); } catch {}
-    }
-
-    document.getElementById("btnOpenOutputRun").addEventListener("click", openOutput);
-    document.getElementById("btnOpenOutputSet").addEventListener("click", openOutput);
-    document.getElementById("btnCleanRefsRun").addEventListener("click", cleanRefs);
-    document.getElementById("btnCleanRefsSet").addEventListener("click", cleanRefs);
     document.getElementById("btnRestartBackend").addEventListener("click", restartBackend);
     document.getElementById("btnRestartForPort").addEventListener("click", restartBackend);
+
     document.getElementById("btnOpenDataDir").addEventListener("click", async () => {
       try { await api("/api/panel/open-data", "POST", {}); } catch (e) { showToast("打开失败: " + e.message); }
     });
+
     document.getElementById("btnResetConfig").addEventListener("click", async () => {
+      const ok = await showDialog({
+        title: "确认恢复默认设置？",
+        message: "将把端口、出图上限（10 GB）、冷却间隔和主题恢复为默认值，不会清除你的 Google 登录态和今日计数。",
+        okText: "恢复默认",
+        danger: true,
+      });
+      if (!ok) return;
       try {
         const r = await api("/api/panel/reset-config", "POST", {});
         dirtySetup = false;
@@ -2007,11 +2343,25 @@
         showToast("恢复失败: " + e.message);
       }
     });
+
+    // 隐藏到托盘：直接执行，不弹确认
     document.getElementById("btnHide").addEventListener("click", async () => {
       try { await api("/api/panel/hide", "POST", {}); } catch {}
     });
-    document.getElementById("btnShutdown").addEventListener("click", shutdownApp);
-    document.getElementById("btnShutdownSet").addEventListener("click", shutdownApp);
+
+    // 彻底退出：弹出确认弹窗
+    async function shutdownWithConfirm() {
+      const ok = await showDialog({
+        title: "确认彻底退出 FlowBridge？",
+        message: "彻底退出将立即关闭本地网关（8788）、Flow 内核（8787）与全部后台监听，正在接入的修图软件将无法继续生图。",
+        okText: "确认彻底退出",
+        danger: true,
+      });
+      if (!ok) return;
+      try { await api("/api/panel/shutdown", "POST", {}); } catch {}
+    }
+    document.getElementById("btnShutdown").addEventListener("click", shutdownWithConfirm);
+    document.getElementById("btnShutdownSet").addEventListener("click", shutdownWithConfirm);
 
     // 日志过滤与操作
     document.querySelectorAll(".filter-seg button").forEach((btn) => {

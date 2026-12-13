@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { FLOW_MCP_DIR, loadConfig } from "./config-store.mjs";
 import { resolveBestBrowser } from "./browser-detect.mjs";
+import { getEffectiveOutputDir } from "./storage-manager.mjs";
 
 const cfg = loadConfig();
 const browser = resolveBestBrowser(cfg.customBrowserPath);
@@ -10,6 +11,7 @@ const browser = resolveBestBrowser(cfg.customBrowserPath);
 if (browser && !process.env.FLOW_MCP_CHROME) {
   process.env.FLOW_MCP_CHROME = browser.path;
 }
+if (!process.env.FLOW_MCP_OUTPUT) process.env.FLOW_MCP_OUTPUT = getEffectiveOutputDir(cfg);
 if (!process.env.FLOW_MCP_PORT) process.env.FLOW_MCP_PORT = String(cfg.flowMcpPort);
 if (!process.env.FLOW_MCP_CDP_PORT) process.env.FLOW_MCP_CDP_PORT = String(cfg.cdpPort);
 if (!process.env.FLOW_MCP_PAUSE_MIN_S) process.env.FLOW_MCP_PAUSE_MIN_S = String(cfg.pauseMinSeconds);
