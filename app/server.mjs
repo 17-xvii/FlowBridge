@@ -1535,7 +1535,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && pathname === "/api/panel/open-url") {
       const body = JSON.parse((await readBody(req, 16 * 1024)).toString("utf8") || "{}");
       const target = String(body.url || "").trim();
-      if (!/^https:\/\/github\.com\/arr1chino\/FlowBridge/i.test(target)) {
+      if (!/^https:\/\/github\.com\/17-xvii\/FlowBridge/i.test(target)) {
         return sendJson(res, 400, { error: "仅允许打开官方开源仓库链接" });
       }
       spawn("cmd.exe", ["/c", "start", "", target], { detached: true, stdio: "ignore", windowsHide: true }).unref();
