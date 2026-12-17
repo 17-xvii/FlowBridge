@@ -53,7 +53,7 @@ import {
   mapAspectToGeminiWeb,
 } from "./gemini-web.mjs";
 
-const APP_VERSION = "1.3.2";
+const APP_VERSION = "1.3.3";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
@@ -226,6 +226,60 @@ function parseFlowProgress(raw, variants = 1, startedAt = Date.now(), uploadTime
   }
   if (text.startsWith("prompt:")) {
     return { ...base, stage: "prompt", stageLabel: "写入提示词并校验", percent: 24, detail: text.slice(7) || "校验提示词已完整写入" };
+  }
+  if (text.startsWith("stream:")) {
+    // 格式: stream:sentOrDone/total:p1,p2,p3:elapsed/limit[:action]
+    const parts = text.split(":");
+    const [doneStr, totalStr] = (parts[1] || `0/${variants}`).split("/");
+    const doneCount = Math.max(0, Number(doneStr || 0));
+    const totalCount = Math.max(1, Number(totalStr || variants || 1));
+    const pctList = (parts[2] || "")
+      .split(",")
+      .map((s) => Number(String(s).replace(/[^\d]/g, "")))
+      .filter((n) => Number.isFinite(n) && n >= 0 && n <= 100);
+    const [genElStr, genLimStr] = (parts[3] || `${elapsedSec}/${imageTimeoutSec}`).split("/");
+    const genElapsed = Number(genElStr || elapsedSec);
+    const genLimit = Number(genLimStr || imageTimeoutSec);
+    const action = parts[4] || "";
+
+    const items = [];
+    for (let i = 0; i < totalCount; i++) {
+      if (i < doneCount) {
+        items.push({ index: i + 1, percent: 100, status: "done" });
+      } else {
+        const p = pctList[i - doneCount];
+        const isDownloadingThis = action === `downloading-${i + 1}`;
+        items.push({
+          index: i + 1,
+          percent: isDownloadingThis ? 96 : Number.isFinite(p) ? p : 0,
+          status: isDownloadingThis ? "running" : Number.isFinite(p) ? "running" : "pending",
+        });
+      }
+    }
+    const avg = Math.round(items.reduce((acc, it) => acc + it.percent, 0) / items.length);
+    let stageLabel = totalCount > 1 ? `Flow 流式出图中 (x${totalCount})` : "Flow 实时生图中";
+    let detail = `已下载回传 ${doneCount} / ${totalCount} 张 · 已耗时 ${genElapsed}s / 上限 ${genLimit}s`;
+    if (action.startsWith("downloading-")) {
+      const n = action.slice("downloading-".length);
+      stageLabel = `边出边下 · 正在下载第 ${n} / ${totalCount} 张`;
+      detail = `已回传 ${doneCount} 张，第 ${n} 张下载完将立即返回 · 已耗时 ${genElapsed}s`;
+    } else if (action.startsWith("sent-")) {
+      stageLabel = `已流式回传 ${doneCount} / ${totalCount} 张`;
+      detail = doneCount < totalCount
+        ? `第 ${doneCount} 张已返回软件，继续等待其余 ${totalCount - doneCount} 张 · 已耗时 ${genElapsed}s`
+        : `全部 ${totalCount} 张已回传 · 已耗时 ${genElapsed}s`;
+    } else if (action === "retrying") {
+      stageLabel = "Flow 部分卡片重试中";
+    }
+    return {
+      ...base,
+      stage: "generating",
+      stageLabel,
+      percent: Math.max(2, Math.min(99, avg)),
+      detail,
+      timeoutSec: genLimit,
+      items,
+    };
   }
   if (text.startsWith("gen:")) {
     // 格式: gen:done/total:42%,58%,65%:elapsed/limit
@@ -862,6 +916,7 @@ async function executeFlowBatch({
   requestedAspectRaw = "",
   requestedSizeRaw = "",
   variants = 1,
+  onImageReady = null,
 }) {
   cleanupOldRefs(false);
   await ensureFlowSignedInAndProject();
@@ -898,6 +953,7 @@ async function executeFlowBatch({
     download_quality: finalQuality,
     upload_timeout_seconds: uploadTimeoutSec,
     image_timeout_seconds: imageTimeoutSec,
+    skip_rename: true,
   };
   if (finalAspect) scene.aspect_ratio = finalAspect;
   if (refs.length > 0) scene.reference_images = refs;
@@ -949,33 +1005,64 @@ async function executeFlowBatch({
 
     // 网关总等待上限 = 上传截断 + 生图截断 + 队列与下载冗余，避免比自定义截断时间提前掐断
     const dynamicMaxMs = (uploadTimeoutSec + imageTimeoutSec + Math.max(0, runningBatches.size - 1) * 180 + safeVariants * 60 + 90) * 1000;
+    const targetOutDir = getEffectiveOutputDir(config);
+    const deliveredFiles = new Set();
+    const deliveredImages = [];
+
+    const ingestNewFiles = (rawFiles) => {
+      for (const rawPath of rawFiles || []) {
+        if (!rawPath || deliveredFiles.has(rawPath) || !existsSync(rawPath)) continue;
+        deliveredFiles.add(rawPath);
+        const finalPath = archiveImageToOutputDir(rawPath, targetOutDir, config.flowProjectName || "FlowBridgeNB3");
+        const buf = readFileSync(finalPath);
+        const meta = inspectImageBuffer(buf);
+        const serveName = `${Date.now()}-${randomBytes(4).toString("hex")}${meta.ext}`;
+        SERVED_FILES.set(serveName, finalPath);
+        const img = {
+          filePath: finalPath,
+          serveName,
+          mimeType: meta.mime,
+          width: meta.width,
+          height: meta.height,
+          base64: buf.toString("base64"),
+        };
+        deliveredImages.push(img);
+        // 每成功落盘一张即计入 Flow 今日统计并立即流式回调回传给客户端
+        recordGeneratedImages({ modelName: flowModel, quality: finalQuality, images: [img] });
+        log("INFO", `Flow 流式回传第 ${deliveredImages.length}/${safeVariants} 张 [${flowModel}]`, {
+          batchId,
+          elapsedSec: Math.round((Date.now() - startMs) / 1000),
+          file: basename(finalPath),
+          size: `${meta.width || "?"}x${meta.height || "?"}`,
+        });
+        if (typeof onImageReady === "function") {
+          try {
+            onImageReady(img, deliveredImages.length, safeVariants);
+          } catch {
+            // ignore slot callback error
+          }
+        }
+      }
+    };
 
     while (Date.now() - startMs < dynamicMaxMs) {
-      const res = await callFlowApi("wait", { job_ids: [jobId], timeout_seconds: 5 });
+      const res = await callFlowApi("wait", {
+        job_ids: [jobId],
+        timeout_seconds: 5,
+        known_files: deliveredFiles.size,
+      });
       const job = res?.jobs?.[0];
       if (!job) throw new Error(`任务 ${jobId} 丢失`);
       if (job.progress) {
         batchRec.progress = parseFlowProgress(job.progress, safeVariants, startMs, uploadTimeoutSec, imageTimeoutSec);
       }
+      // 一旦有新图片下载落盘，不等整批完成，立刻读取并回传给修图软件
+      if (Array.isArray(job.files) && job.files.length > deliveredFiles.size) {
+        ingestNewFiles(job.files);
+      }
       if (job.status === "done") {
-        const files = (job.files || []).filter((f) => existsSync(f));
-        if (!files.length) throw new Error(`任务 ${jobId} 完成但未找到落盘图片`);
-        const targetOutDir = getEffectiveOutputDir(config);
-        const images = files.map((rawPath) => {
-          const finalPath = archiveImageToOutputDir(rawPath, targetOutDir, config.flowProjectName || "FlowBridgeNB3");
-          const buf = readFileSync(finalPath);
-          const meta = inspectImageBuffer(buf);
-          const serveName = `${Date.now()}-${randomBytes(4).toString("hex")}${meta.ext}`;
-          SERVED_FILES.set(serveName, finalPath);
-          return {
-            filePath: finalPath,
-            serveName,
-            mimeType: meta.mime,
-            width: meta.width,
-            height: meta.height,
-            base64: buf.toString("base64"),
-          };
-        });
+        ingestNewFiles(job.files || []);
+        if (!deliveredImages.length) throw new Error(`任务 ${jobId} 完成但未找到落盘图片`);
 
         // 超过设定容量上限（默认 10 GB，最低不小于 1 GB）时自动按时间清理最旧出图
         const cleanRes = enforceOutputStorageLimit(config);
@@ -983,11 +1070,8 @@ async function executeFlowBatch({
           log("INFO", `出图目录超出 ${config.maxOutputStorageGb} GB 上限，已自动清理 ${cleanRes.cleanedCount} 张旧图（释放 ${cleanRes.freedMb} MB）`);
         }
 
-        // 记入 Flow 本地今日出图统计（仅成功出图计次，失败/拦截不计）
-        recordGeneratedImages({ modelName: flowModel, quality: finalQuality, images });
-
         // 更新最近一次尺寸与模型全链路追踪记录
-        const outDims = images.map((i) => `${i.width || "?"}×${i.height || "?"}`).join(", ");
+        const outDims = deliveredImages.map((i) => `${i.width || "?"}×${i.height || "?"}`).join(", ");
         lastSizeTrace = {
           time: new Date().toLocaleTimeString("zh-CN", { hour12: false }),
           engine: "Google Flow",
@@ -1002,7 +1086,7 @@ async function executeFlowBatch({
           qualityApplied: finalQuality,
           qualityDowngradedNote: qualityCheck.reason || "",
           outputDimensions: outDims,
-          variants: images.length,
+          variants: deliveredImages.length,
         };
 
         const elapsedSec = Math.round((Date.now() - startMs) / 1000);
@@ -1013,27 +1097,35 @@ async function executeFlowBatch({
           batchId,
           engine: "Google Flow",
           model: flowModel,
-          variants: images.length,
+          variants: deliveredImages.length,
           stage: "done",
-          stageLabel: `本次出图已完成 (x${images.length})`,
+          stageLabel: `本次出图已完成 (x${deliveredImages.length})`,
           percent: 100,
-          detail: `共耗时 ${elapsedSec}s · 已回传 ${images.length} 张成品图`,
+          detail: `共耗时 ${elapsedSec}s · 已逐张回传 ${deliveredImages.length} 张成品图`,
           elapsedSec,
-          items: images.map((_, idx) => ({ index: idx + 1, percent: 100, status: "done" })),
+          items: deliveredImages.map((_, idx) => ({ index: idx + 1, percent: 100, status: "done" })),
         };
 
-        log("INFO", `Flow 出图成功 [${flowModel}] (x${images.length})`, {
+        log("INFO", `Flow 批次全部完成 [${flowModel}] (x${deliveredImages.length})`, {
           batchId,
           elapsedSec,
           refDims: refDims || "无",
           mappedAspect: finalAspect || "auto",
-          outputs: images.map((i) => ({ file: basename(i.filePath), size: `${i.width}x${i.height}` })),
+          outputs: deliveredImages.map((i) => ({ file: basename(i.filePath), size: `${i.width}x${i.height}` })),
         });
-        return images;
+        return deliveredImages;
       }
       if (job.status === "failed" || job.status === "cancelled") {
+        if (deliveredImages.length > 0) {
+          log("WARN", `Flow 批次部分完成（已成功回传 ${deliveredImages.length}/${safeVariants} 张），其余卡片失败: ${job.error || job.status}`);
+          return deliveredImages;
+        }
         throw new Error(job.error || `Flow 任务失败（status=${job.status}）`);
       }
+    }
+    if (deliveredImages.length > 0) {
+      log("WARN", `等待剩余卡片超时，已成功回传 ${deliveredImages.length}/${safeVariants} 张`);
+      return deliveredImages;
     }
     throw new Error(`等待 Flow 出图超时（超过 ${Math.round(dynamicMaxMs / 1000)} 秒）`);
   } finally {
@@ -1328,6 +1420,27 @@ function generateViaFlow({
       if (batch.slots.length > 1) {
         concurrencyStats.mergedBatches += 1;
       }
+      // 逐张流式派发器：Flow 每下载落盘 1 张就立刻 resolve 对应的等待中 HTTP slot，修图软件立刻弹出该张成品图
+      let slotCursor = 0;
+      const slotBuffer = [];
+      let streamedCount = 0;
+      const dispatchReadyImage = (img) => {
+        streamedCount += 1;
+        slotBuffer.push(img);
+        while (slotCursor < batch.slots.length) {
+          const slot = batch.slots[slotCursor];
+          if (slot.resolved) {
+            slotCursor++;
+            continue;
+          }
+          if (slotBuffer.length < slot.count) break;
+          const slice = slotBuffer.splice(0, slot.count);
+          slot.resolved = true;
+          slot.resolve(slice);
+          slotCursor++;
+        }
+      };
+
       try {
         let imgs;
         try {
@@ -1342,10 +1455,11 @@ function generateViaFlow({
             requestedAspectRaw: batch.requestedAspectRaw,
             requestedSizeRaw: batch.requestedSizeRaw,
             variants: batch.totalImages,
+            onImageReady: dispatchReadyImage,
           });
         } catch (flowErr) {
-          if (config.engineMode === "flow_prefer" && shouldFallbackToGeminiWeb(flowErr)) {
-            log("WARN", "Google Flow 触发限额或暂时异常，自动切换至 Gemini 网页版兜底出图...", {
+          if (streamedCount === 0 && config.engineMode === "flow_prefer" && shouldFallbackToGeminiWeb(flowErr)) {
+            log("WARN", "Google Flow 触发限额，自动切换至 Gemini 网页版兜底出图...", {
               reason: flowErr instanceof Error ? flowErr.message : String(flowErr),
             });
             imgs = await executeGeminiWebBatch({
@@ -1359,24 +1473,33 @@ function generateViaFlow({
               variants: batch.totalImages,
               isFallback: true,
             });
+            for (const gImg of imgs) dispatchReadyImage(gImg);
           } else {
             throw flowErr;
           }
         }
-        let cursor = 0;
+        // 收尾：若还有尚未 resolve 的 slot（例如单请求要求多张但实际只成功出部分图，或部分并发卡片失败）
         for (const slot of batch.slots) {
-          const slice = imgs.slice(cursor, cursor + slot.count);
-          cursor += slot.count;
-          if (slice.length > 0) {
+          if (slot.resolved) continue;
+          if (slotBuffer.length > 0) {
+            const slice = slotBuffer.splice(0, slot.count);
+            slot.resolved = true;
             slot.resolve(slice);
-          } else if (imgs.length > 0) {
-            slot.resolve([imgs[imgs.length - 1]]);
+          } else if (imgs && imgs.length > 0 && batch.slots.length === 1) {
+            slot.resolved = true;
+            slot.resolve(imgs);
           } else {
-            slot.reject(new Error("Flow 未返回任何可用图片"));
+            slot.resolved = true;
+            slot.reject(new Error(`Flow 本批次仅成功产出 ${imgs?.length || 0}/${batch.totalImages} 张，当前槽位未分到成品图。`));
           }
         }
       } catch (err) {
-        for (const slot of batch.slots) slot.reject(err);
+        for (const slot of batch.slots) {
+          if (!slot.resolved) {
+            slot.resolved = true;
+            slot.reject(err);
+          }
+        }
       }
     }, windowMs);
   });
