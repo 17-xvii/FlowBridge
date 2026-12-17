@@ -99,29 +99,18 @@ const CLASSIC_ASPECTS = [
   { label: "9:16", value: 9 / 16 },
 ];
 
-// 向所有客户端（/v1/models、/v1beta/models）暴露的模型列表，首位直出 Google Flow 原生 3 款 0 积分模型
+// 向所有客户端（/v1/models、/v1beta/models）暴露的精简模型列表：仅直出 Google Flow 原生 3 款有效 0 积分模型
+// 其他第三方旧别名/兼容名仅在 resolveFlowModel() 中静默兼容，不再污染客户端下拉列表
 const MODEL_CATALOG = [
-  { id: "nano-banana-3", displayName: "Nano Banana 3 (Google Flow · 0 积分推荐)", flowModel: "Nano Banana 3", primary: true },
-  { id: "nano-banana-2.1", displayName: "Nano Banana 2.1 (Google Flow · 0 积分)", flowModel: "Nano Banana 2.1", primary: true },
-  { id: "nano-banana-2-lite", displayName: "Nano Banana 2 Lite (Google Flow · 极速 0 积分)", flowModel: "Nano Banana 2 Lite", primary: true },
-  { id: "gemini-nano-banana-3", displayName: "Nano Banana 3 (Gemini 协议别名)", flowModel: "Nano Banana 3", primary: false },
-  { id: "gemini-nano-banana-2.1", displayName: "Nano Banana 2.1 (Gemini 协议别名)", flowModel: "Nano Banana 2.1", primary: false },
-  { id: "gemini-nano-banana-2-lite", displayName: "Nano Banana 2 Lite (Gemini 协议别名)", flowModel: "Nano Banana 2 Lite", primary: false },
-  { id: "nano-banana-pro", displayName: "Nano Banana 3 (兼容旧别名)", flowModel: null, primary: false },
-  { id: "nano-banana-2", displayName: "Nano Banana 2.1 (兼容旧别名)", flowModel: "Nano Banana 2.1", primary: false },
-  { id: "gemini-3-pro-image-preview", displayName: "Nano Banana 3 (Gemini 3 Pro 别名)", flowModel: "Nano Banana 3", primary: false },
-  { id: "gemini-3.1-flash-image-preview", displayName: "Nano Banana 3 (Gemini 3.1 Flash 别名)", flowModel: "Nano Banana 3", primary: false },
-  { id: "gemini-2.5-flash-image", displayName: "Flow 默认模型 (Gemini 2.5 兼容)", flowModel: null, primary: false },
-  { id: "gemini-2.5-flash-image-preview", displayName: "Flow 默认模型 (Gemini 2.5 Preview 兼容)", flowModel: null, primary: false },
-  { id: "gemini-2.0-flash-exp-image-generation", displayName: "Flow 默认模型 (Gemini 2.0 兼容)", flowModel: null, primary: false },
-  { id: "gpt-image-1", displayName: "Flow 默认模型 (OpenAI 图像兼容)", flowModel: null, primary: false },
-  { id: "dall-e-3", displayName: "Flow 默认模型 (DALL-E 3 兼容)", flowModel: null, primary: false },
+  { id: "nano-banana-3", displayName: "Nano Banana 3", flowModel: "Nano Banana 3", primary: true },
+  { id: "nano-banana-2.1", displayName: "Nano Banana 2.1", flowModel: "Nano Banana 2.1", primary: true },
+  { id: "nano-banana-2-lite", displayName: "Nano Banana 2 Lite", flowModel: "Nano Banana 2 Lite", primary: true },
 ];
 
 const FLOW_IMAGE_MODELS = [
-  { id: "nano-banana-3", name: "Nano Banana 3", note: "最新旗舰 · 支持 14 种比例 · 推荐" },
-  { id: "nano-banana-2.1", name: "Nano Banana 2.1", note: "经典均衡 · 支持 14 种比例" },
-  { id: "nano-banana-2-lite", name: "Nano Banana 2 Lite", note: "轻量极速 · 支持 5 种经典比例" },
+  { id: "nano-banana-3", name: "Nano Banana 3", note: "推荐" },
+  { id: "nano-banana-2.1", name: "Nano Banana 2.1", note: "轻量高额度" },
+  { id: "nano-banana-2-lite", name: "Nano Banana 2 Lite", note: "极速高额度" },
 ];
 
 function resolveFlowModel(requestedModel, fallbackModel) {
@@ -1396,8 +1385,8 @@ function generateViaFlow({
 // ---------- Gemini & OpenAI 协议处理 ----------
 
 async function handleGeminiGenerate(req, res, pathname, bodyObj, isStream) {
-  const modelMatch = pathname.match(/\/models\/([^/:]+)/);
-  const modelName = modelMatch ? decodeURIComponent(modelMatch[1]) : "gemini-nano-banana-3";
+  const modelMatch = pathname.match(/\/models\/(?:models\/)?([^/:]+)/);
+  const modelName = modelMatch ? decodeURIComponent(modelMatch[1]) : "nano-banana-3";
   const textParts = [];
   const rawImages = [];
 
@@ -1972,18 +1961,20 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/v1beta/models") {
       return sendJson(res, 200, {
         models: MODEL_CATALOG.map((m) => ({
-          name: `models/${m.id}`,
+          name: m.id,
+          id: m.id,
           displayName: m.displayName,
           description: `Google Flow 本地直连模型 -> ${m.flowModel || config.defaultModel}`,
           supportedGenerationMethods: ["generateContent", "streamGenerateContent"],
         })),
       });
     }
-    if (req.method === "GET" && /^\/v1beta\/models\/[^/]+$/.test(pathname)) {
+    if (req.method === "GET" && /^\/v1beta\/models\/(?:models\/)?[^/]+$/.test(pathname)) {
       const id = decodeURIComponent(pathname.split("/").pop());
       const found = MODEL_CATALOG.find((m) => m.id === id);
       return sendJson(res, 200, {
-        name: `models/${id}`,
+        name: id,
+        id,
         displayName: found?.displayName || id,
         description: `Google Flow 本地直连模型 -> ${resolveFlowModel(id, config.defaultModel)}`,
         supportedGenerationMethods: ["generateContent", "streamGenerateContent"],
@@ -2010,8 +2001,8 @@ const server = createServer(async (req, res) => {
       });
     }
 
-    // 6. Gemini 原生生图
-    if (req.method === "POST" && /\/models\/[^/:]+:(generateContent|streamGenerateContent)$/.test(pathname)) {
+    // 6. Gemini 原生生图（兼容带或不带 models/ 前缀的路径）
+    if (req.method === "POST" && /\/models\/(?:models\/)?[^/:]+:(generateContent|streamGenerateContent)$/.test(pathname)) {
       const bodyObj = JSON.parse((await readBody(req)).toString("utf8") || "{}");
       return await handleGeminiGenerate(req, res, pathname, bodyObj, pathname.endsWith(":streamGenerateContent"));
     }
