@@ -16,6 +16,8 @@ if (!process.env.FLOW_MCP_PORT) process.env.FLOW_MCP_PORT = String(cfg.flowMcpPo
 if (!process.env.FLOW_MCP_CDP_PORT) process.env.FLOW_MCP_CDP_PORT = String(cfg.cdpPort);
 if (!process.env.FLOW_MCP_PAUSE_MIN_S) process.env.FLOW_MCP_PAUSE_MIN_S = String(cfg.pauseMinSeconds);
 if (!process.env.FLOW_MCP_PAUSE_MAX_S) process.env.FLOW_MCP_PAUSE_MAX_S = String(cfg.pauseMaxSeconds);
+if (!process.env.FLOW_MCP_UPLOAD_TIMEOUT_S) process.env.FLOW_MCP_UPLOAD_TIMEOUT_S = String(cfg.uploadTimeoutSeconds ?? 150);
+if (!process.env.FLOW_MCP_IMAGE_TIMEOUT_S) process.env.FLOW_MCP_IMAGE_TIMEOUT_S = String(cfg.waitTimeoutSeconds ?? 360);
 
 const { LocalCore } = await import(pathToFileURL(join(FLOW_MCP_DIR, "dist", "core.js")).href);
 const { PORT, startServer } = await import(pathToFileURL(join(FLOW_MCP_DIR, "dist", "server.js")).href);

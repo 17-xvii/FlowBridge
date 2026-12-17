@@ -53,7 +53,7 @@ import {
   mapAspectToGeminiWeb,
 } from "./gemini-web.mjs";
 
-const APP_VERSION = "1.3.1";
+const APP_VERSION = "1.3.2";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
@@ -175,17 +175,188 @@ let lastSizeTrace = null;
 // ---------- 全局通用并发监控与同单合并（x2/x3/x4）状态 ----------
 // 适用于所有接入 http://127.0.0.1:8788 的生图软件、插件和脚本
 const pendingBatches = new Map(); // batchKey -> { key, prompt, refFiles, aspectRatio, downloadQuality, slots: [], totalImages, timer }
-const runningBatches = new Map(); // batchId -> { id, startedAt, variants, promptPreview }
+const runningBatches = new Map(); // batchId -> { id, jobId, engine, startedAt, variants, model, uploadTimeoutSec, imageTimeoutSec, progress, promptPreview }
+let lastCompletedProgress = null; // 完成后短暂保留 10s 供面板展示“已完成 100%”
+let lastProgressPollAt = 0;
 const concurrencyStats = {
   mergedBatches: 0,
   clampedCount: 0,
   lastClampNote: "",
 };
 
+function parseFlowProgress(raw, variants = 1, startedAt = Date.now(), uploadTimeoutSec = 150, imageTimeoutSec = 360) {
+  const elapsedSec = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+  const text = String(raw || "").trim();
+  const base = {
+    stage: "queued",
+    stageLabel: "准备提交任务",
+    percent: 4,
+    detail: `已耗时 ${elapsedSec}s`,
+    elapsedSec,
+    timeoutSec: imageTimeoutSec,
+    items: [],
+    raw: text,
+  };
+  if (!text) return base;
+
+  if (text.startsWith("setup:")) {
+    return { ...base, stage: "setup", stageLabel: "配置模型与并发", percent: 8, detail: text.slice(6) || `已耗时 ${elapsedSec}s` };
+  }
+  if (text.startsWith("upload:")) {
+    // 格式: upload:85%:42/150 或 upload::42/150 或 upload:100%:0/0(秒传复用)
+    const parts = text.split(":");
+    const pctRaw = parts[1] || "";
+    const timePair = (parts[2] || "").split("/");
+    const upElapsed = Number(timePair[0] || elapsedSec);
+    const upLimit = Number(timePair[1] || uploadTimeoutSec);
+    if (upLimit === 0 && pctRaw === "100%") {
+      return {
+        ...base,
+        stage: "upload",
+        stageLabel: "复用已上传参考图",
+        percent: 100,
+        detail: "同图秒传命中，已跳过重复上传",
+        timeoutSec: uploadTimeoutSec,
+      };
+    }
+    const pctMatch = pctRaw.match(/(\d{1,3})%/);
+    const pct = pctMatch
+      ? Math.min(100, Number(pctMatch[1]))
+      : Math.min(95, Math.max(5, Math.round((upElapsed / Math.max(1, upLimit)) * 95)));
+    return {
+      ...base,
+      stage: "upload",
+      stageLabel: "上传并处理参考图",
+      percent: pct,
+      detail: `已耗时 ${upElapsed}s / 截断上限 ${upLimit}s`,
+      timeoutSec: upLimit,
+    };
+  }
+  if (text.startsWith("attach:")) {
+    return { ...base, stage: "attach", stageLabel: "挂载参考图到输入框", percent: 18, detail: `挂载参考图 ${text.slice(7)}` };
+  }
+  if (text.startsWith("prompt:")) {
+    return { ...base, stage: "prompt", stageLabel: "写入提示词并校验", percent: 24, detail: text.slice(7) || "校验提示词已完整写入" };
+  }
+  if (text.startsWith("gen:")) {
+    // 格式: gen:done/total:42%,58%,65%:elapsed/limit
+    const parts = text.split(":");
+    const [doneStr, totalStr] = (parts[1] || `0/${variants}`).split("/");
+    const doneCount = Math.max(0, Number(doneStr || 0));
+    const totalCount = Math.max(1, Number(totalStr || variants || 1));
+    const pctList = (parts[2] || "")
+      .split(",")
+      .map((s) => Number(String(s).replace(/[^\d]/g, "")))
+      .filter((n) => Number.isFinite(n) && n >= 0 && n <= 100);
+    const [genElStr, genLimStr] = (parts[3] || `${elapsedSec}/${imageTimeoutSec}`).split("/");
+    const genElapsed = Number(genElStr || elapsedSec);
+    const genLimit = Number(genLimStr || imageTimeoutSec);
+
+    const items = [];
+    for (let i = 0; i < totalCount; i++) {
+      if (i < doneCount) {
+        items.push({ index: i + 1, percent: 100, status: "done" });
+      } else {
+        const p = pctList[i - doneCount];
+        items.push({
+          index: i + 1,
+          percent: Number.isFinite(p) ? p : 0,
+          status: Number.isFinite(p) ? "running" : "pending",
+        });
+      }
+    }
+    const avg = Math.round(items.reduce((acc, it) => acc + it.percent, 0) / items.length);
+    return {
+      ...base,
+      stage: "generating",
+      stageLabel: totalCount > 1 ? `Flow 实时生图中 (x${totalCount})` : "Flow 实时生图中",
+      percent: Math.max(2, Math.min(99, avg)),
+      detail: `已完成 ${doneCount} / ${totalCount} 张 · 已耗时 ${genElapsed}s / 上限 ${genLimit}s`,
+      timeoutSec: genLimit,
+      items,
+    };
+  }
+  if (text.startsWith("download:")) {
+    const [curStr, totStr] = text.slice(9).split("/");
+    const cur = Math.max(0, Number(curStr || 0));
+    const tot = Math.max(1, Number(totStr || variants || 1));
+    const pct = Math.min(99, 88 + Math.round((cur / tot) * 11));
+    return {
+      ...base,
+      stage: "download",
+      stageLabel: "下载成品图中",
+      percent: pct,
+      detail: `正在下载第 ${Math.min(cur, tot)} / ${tot} 张成品图`,
+    };
+  }
+  // 兜底解析上游原始百分比（例如 "42%, 55%" 或 "Flow failed, retrying"）
+  const nums = [...text.matchAll(/(\d{1,3})%/g)].map((m) => Math.min(100, Number(m[1])));
+  if (nums.length) {
+    const items = nums.slice(0, variants).map((p, idx) => ({ index: idx + 1, percent: p, status: p >= 100 ? "done" : "running" }));
+    const avg = Math.round(nums.reduce((a, b) => a + b, 0) / nums.length);
+    return {
+      ...base,
+      stage: "generating",
+      stageLabel: "Flow 实时生图中",
+      percent: avg,
+      detail: `已耗时 ${elapsedSec}s / 上限 ${imageTimeoutSec}s`,
+      items,
+    };
+  }
+  return { ...base, stage: "running", stageLabel: text.includes("retrying") ? "Flow 自动重试中" : "Flow 处理中", percent: 35, detail: text };
+}
+
+async function syncLiveFlowProgress() {
+  const flowBatches = [...runningBatches.values()].filter((b) => b.engine === "Google Flow" && b.jobId);
+  if (!flowBatches.length) return;
+  const now = Date.now();
+  if (now - lastProgressPollAt < 1200) return;
+  lastProgressPollAt = now;
+  try {
+    const st = await callFlowApi("status", { detailed: false });
+    const jobs = Array.isArray(st?.jobs) ? st.jobs : [];
+    for (const b of flowBatches) {
+      const j = jobs.find((x) => x.id === b.jobId);
+      if (j?.progress) {
+        b.progress = parseFlowProgress(j.progress, b.variants, b.startedAt, b.uploadTimeoutSec, b.imageTimeoutSec);
+      }
+    }
+  } catch {
+    // ignore transient poll error
+  }
+}
+
+function buildLiveProgressSnapshot() {
+  const active = [...runningBatches.values()].sort((a, b) => a.startedAt - b.startedAt);
+  if (active.length > 0) {
+    const b = active[0];
+    const elapsedSec = Math.max(0, Math.round((Date.now() - b.startedAt) / 1000));
+    const prog = b.progress || parseFlowProgress("", b.variants, b.startedAt, b.uploadTimeoutSec, b.imageTimeoutSec);
+    return {
+      active: true,
+      batchId: b.id,
+      engine: b.engine || "Google Flow",
+      model: b.model || "",
+      variants: b.variants || 1,
+      queueDepth: active.length + pendingBatches.size,
+      elapsedSec,
+      uploadTimeoutSec: b.uploadTimeoutSec || config.uploadTimeoutSeconds || 150,
+      imageTimeoutSec: b.imageTimeoutSec || config.waitTimeoutSeconds || 360,
+      ...prog,
+    };
+  }
+  if (lastCompletedProgress && Date.now() - lastCompletedProgress.completedAt < 10_000) {
+    return lastCompletedProgress;
+  }
+  return { active: false };
+}
+
 function getInFlightImageCount() {
   let n = getGeminiWebInFlightCount();
   for (const b of pendingBatches.values()) n += b.totalImages;
-  for (const b of runningBatches.values()) n += b.variants;
+  for (const b of runningBatches.values()) {
+    if (b.engine === "Google Flow") n += b.variants;
+  }
   return n;
 }
 
@@ -665,8 +836,8 @@ async function probeFlowQuick(force = false) {
 }
 
 async function ensureFlowSignedInAndProject() {
-  // 当已有批次在跑图时跳过 DOM 检查，避免多并发抢占浏览器焦点
-  if (runningBatches.size > 0) return;
+  // 当已有 Flow 批次在跑图时跳过 DOM 检查，避免多并发抢占浏览器焦点
+  if ([...runningBatches.values()].some((b) => b.engine === "Google Flow")) return;
   const st = await callFlowApi("status", { detailed: false });
   const flow = st?.flow || {};
   const url = String(flow.url || "");
@@ -727,6 +898,8 @@ async function executeFlowBatch({
   }
   const finalAspect = aspectCheck.aspectRatio;
 
+  const uploadTimeoutSec = Math.max(30, Number(config.uploadTimeoutSeconds ?? 150));
+  const imageTimeoutSec = Math.max(60, Number(config.waitTimeoutSeconds ?? 360));
   const scene = {
     type: "image",
     model: flowModel,
@@ -734,6 +907,8 @@ async function executeFlowBatch({
     max_credits: 0,
     retries: 1,
     download_quality: finalQuality,
+    upload_timeout_seconds: uploadTimeoutSec,
+    image_timeout_seconds: imageTimeoutSec,
   };
   if (finalAspect) scene.aspect_ratio = finalAspect;
   if (refs.length > 0) scene.reference_images = refs;
@@ -746,13 +921,19 @@ async function executeFlowBatch({
 
   const batchId = randomBytes(3).toString("hex");
   const startMs = Date.now();
-  runningBatches.set(batchId, {
+  const batchRec = {
     id: batchId,
+    jobId: null,
+    engine: "Google Flow",
     startedAt: startMs,
     variants: safeVariants,
     model: flowModel,
+    uploadTimeoutSec,
+    imageTimeoutSec,
+    progress: parseFlowProgress("setup:正在向 Flow 提交任务", safeVariants, startMs, uploadTimeoutSec, imageTimeoutSec),
     promptPreview: prompt.slice(0, 60),
-  });
+  };
+  runningBatches.set(batchId, batchRec);
 
   log("INFO", `提交 Flow 任务 [${flowModel}] (x${safeVariants})`, {
     batchId,
@@ -763,6 +944,8 @@ async function executeFlowBatch({
     refDims: refDims || "无参考图",
     mappedAspect: finalAspect || "auto",
     quality: finalQuality,
+    uploadTimeoutSec,
+    imageTimeoutSec,
     promptLen: prompt.length,
   });
 
@@ -773,15 +956,18 @@ async function executeFlowBatch({
     });
     const jobId = queued?.jobs?.[0]?.id;
     if (!jobId) throw new Error(`flow-mcp 未返回有效 job id: ${JSON.stringify(queued)}`);
+    batchRec.jobId = jobId;
 
-    // 按当前在途队列深度自动放宽等待超时，避免排队请求被网关提前掐断
-    const baseSec = Math.max(120, Number(config.waitTimeoutSeconds ?? 360));
-    const dynamicMaxMs = (baseSec + Math.max(0, runningBatches.size - 1) * 150 + safeVariants * 45) * 1000;
+    // 网关总等待上限 = 上传截断 + 生图截断 + 队列与下载冗余，避免比自定义截断时间提前掐断
+    const dynamicMaxMs = (uploadTimeoutSec + imageTimeoutSec + Math.max(0, runningBatches.size - 1) * 180 + safeVariants * 60 + 90) * 1000;
 
     while (Date.now() - startMs < dynamicMaxMs) {
-      const res = await callFlowApi("wait", { job_ids: [jobId], timeout_seconds: 30 });
+      const res = await callFlowApi("wait", { job_ids: [jobId], timeout_seconds: 5 });
       const job = res?.jobs?.[0];
       if (!job) throw new Error(`任务 ${jobId} 丢失`);
+      if (job.progress) {
+        batchRec.progress = parseFlowProgress(job.progress, safeVariants, startMs, uploadTimeoutSec, imageTimeoutSec);
+      }
       if (job.status === "done") {
         const files = (job.files || []).filter((f) => existsSync(f));
         if (!files.length) throw new Error(`任务 ${jobId} 完成但未找到落盘图片`);
@@ -818,7 +1004,7 @@ async function executeFlowBatch({
           engine: "Google Flow",
           clientModel: clientModel || "(未指定)",
           flowModel,
-          requestedAspectRaw: requestedAspectRaw || "未指定（按参考图比例）",
+          requestedAspectRaw: requestedAspectRaw || "默认规格",
           requestedSizeRaw: requestedSizeRaw || "未指定（按面板默认）",
           refDimensions: refDims || "无参考图",
           mappedAspect: finalAspect || "auto",
@@ -830,9 +1016,26 @@ async function executeFlowBatch({
           variants: images.length,
         };
 
+        const elapsedSec = Math.round((Date.now() - startMs) / 1000);
+        lastCompletedProgress = {
+          active: true,
+          completed: true,
+          completedAt: Date.now(),
+          batchId,
+          engine: "Google Flow",
+          model: flowModel,
+          variants: images.length,
+          stage: "done",
+          stageLabel: `本次出图已完成 (x${images.length})`,
+          percent: 100,
+          detail: `共耗时 ${elapsedSec}s · 已回传 ${images.length} 张成品图`,
+          elapsedSec,
+          items: images.map((_, idx) => ({ index: idx + 1, percent: 100, status: "done" })),
+        };
+
         log("INFO", `Flow 出图成功 [${flowModel}] (x${images.length})`, {
           batchId,
-          elapsedSec: Math.round((Date.now() - startMs) / 1000),
+          elapsedSec,
           refDims: refDims || "无",
           mappedAspect: finalAspect || "auto",
           outputs: images.map((i) => ({ file: basename(i.filePath), size: `${i.width}x${i.height}` })),
@@ -852,8 +1055,12 @@ async function executeFlowBatch({
 function shouldFallbackToGeminiWeb(err) {
   if (err instanceof BridgeHttpError) return false;
   const msg = String(err instanceof Error ? err.message : err || "");
-  if (/尚未登录|未登录|policy grounds|需要手动确认的协议弹窗/i.test(msg)) return false;
-  return /limit|quota|rate|daily|exhaust|failed|timeout|超时|上限|失败|未在.*运行/i.test(msg);
+  // 上传超时、页面元素超时、提示词校验失败、安全策略拒画、未登录等，不误降级成 Gemini 1 并发
+  if (/尚未登录|未登录|policy grounds|需要手动确认的协议弹窗|did not finish processing the upload|未能将提示词写入|locator\./i.test(msg)) {
+    return false;
+  }
+  // 仅当明确命中 Flow 额度/限流耗尽时，才自动切换至 Gemini 网页版兜底
+  return /limit|quota|daily|exhaust|too many|rate.?limit|达到上限|限额|额度已满/i.test(msg);
 }
 
 async function executeGeminiWebBatch({
@@ -888,20 +1095,63 @@ async function executeGeminiWebBatch({
     .join(", ");
 
   const results = [];
-  for (let i = 0; i < safeCount; i++) {
-    const img = await generateViaGeminiWeb({
-      cdpPort: CDP_PORT,
-      prompt,
-      refFiles: refFiles.slice(0, 3),
-      aspectRatio: mappedAspect,
-      outputDir: targetOutDir,
-      timeoutSec: config.waitTimeoutSeconds || 240,
-      inspectImageBuffer,
-      onLog: log,
-    });
-    const serveName = `${Date.now()}-${randomBytes(4).toString("hex")}${inspectImageBuffer(Buffer.from(img.base64, "base64")).ext}`;
-    SERVED_FILES.set(serveName, img.filePath);
-    results.push({ ...img, serveName });
+  const gBatchId = "gem-" + randomBytes(3).toString("hex");
+  const gStartMs = Date.now();
+  const gTimeoutSec = Math.max(60, Number(config.waitTimeoutSeconds || 240));
+  runningBatches.set(gBatchId, {
+    id: gBatchId,
+    jobId: null,
+    engine: isFallback ? "Gemini 网页版（兜底）" : "Gemini 网页版",
+    startedAt: gStartMs,
+    variants: 1,
+    model: "Gemini 网页版",
+    uploadTimeoutSec: config.uploadTimeoutSeconds || 150,
+    imageTimeoutSec: gTimeoutSec,
+    progress: {
+      stage: "generating",
+      stageLabel: "Gemini 网页版生图中",
+      percent: 35,
+      detail: `单张串行处理中 · 超时上限 ${gTimeoutSec}s`,
+      elapsedSec: 0,
+      timeoutSec: gTimeoutSec,
+      items: [{ index: 1, percent: 35, status: "running" }],
+    },
+    promptPreview: prompt.slice(0, 60),
+  });
+  try {
+    for (let i = 0; i < safeCount; i++) {
+      const img = await generateViaGeminiWeb({
+        cdpPort: CDP_PORT,
+        prompt,
+        refFiles: refFiles.slice(0, 3),
+        aspectRatio: mappedAspect,
+        outputDir: targetOutDir,
+        timeoutSec: gTimeoutSec,
+        inspectImageBuffer,
+        onLog: log,
+      });
+      const serveName = `${Date.now()}-${randomBytes(4).toString("hex")}${inspectImageBuffer(Buffer.from(img.base64, "base64")).ext}`;
+      SERVED_FILES.set(serveName, img.filePath);
+      results.push({ ...img, serveName });
+    }
+    const gElapsed = Math.round((Date.now() - gStartMs) / 1000);
+    lastCompletedProgress = {
+      active: true,
+      completed: true,
+      completedAt: Date.now(),
+      batchId: gBatchId,
+      engine: isFallback ? "Gemini 网页版（兜底）" : "Gemini 网页版",
+      model: "Gemini 网页版",
+      variants: results.length,
+      stage: "done",
+      stageLabel: "Gemini 网页版出图完成",
+      percent: 100,
+      detail: `共耗时 ${gElapsed}s · 已回传 ${results.length} 张`,
+      elapsedSec: gElapsed,
+      items: [{ index: 1, percent: 100, status: "done" }],
+    };
+  } finally {
+    runningBatches.delete(gBatchId);
   }
 
   recordGeminiGeneratedImages(results.length);
@@ -1408,7 +1658,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/api/panel/state") {
       config = loadConfig();
       const forceProbe = url.searchParams.get("probe") === "1";
-      const [flowMcpAlive, flow] = await Promise.all([isFlowMcpAlive(), probeFlowQuick(forceProbe)]);
+      const [flowMcpAlive, flow] = await Promise.all([isFlowMcpAlive(), probeFlowQuick(forceProbe), syncLiveFlowProgress()]);
       const running = [...runningBatches.values()];
       const earliest = running.length ? Math.min(...running.map((b) => b.startedAt)) : null;
       return sendJson(res, 200, {
@@ -1423,6 +1673,7 @@ const server = createServer(async (req, res) => {
         tierSpecs: TIER_SPECS,
         availableModels: FLOW_IMAGE_MODELS,
         lastSizeTrace,
+        liveProgress: buildLiveProgressSnapshot(),
         browsers: detectBrowsers(config.customBrowserPath),
         activeBrowser: resolveBestBrowser(config.customBrowserPath),
         autostart: getAutostartStatus(),
@@ -1502,6 +1753,8 @@ const server = createServer(async (req, res) => {
         engineMode: config.engineMode,
         model: config.defaultModel,
         quality: config.defaultDownloadQuality,
+        uploadTimeoutSeconds: config.uploadTimeoutSeconds,
+        waitTimeoutSeconds: config.waitTimeoutSeconds,
         maxOutputStorageGb: config.maxOutputStorageGb,
         theme: config.theme,
       });
@@ -1789,7 +2042,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.requestTimeout = 900_000;
+server.requestTimeout = 0;
 server.headersTimeout = 60_000;
 server.keepAliveTimeout = 900_000;
 

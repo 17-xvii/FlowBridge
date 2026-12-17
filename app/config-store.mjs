@@ -30,7 +30,8 @@ export const DEFAULT_CONFIG = {
   customBrowserPath: "",
   pauseMinSeconds: 5,
   pauseMaxSeconds: 15,
-  waitTimeoutSeconds: 360,
+  uploadTimeoutSeconds: 150, // 参考图上传与处理截断时间（秒），默认 150s，可自定义
+  waitTimeoutSeconds: 360, // 单批出图最大等待截断时间（秒），默认 360s，可自定义
   coalesceWindowMs: 1400, // 同图同提示词并发自动合并窗口（毫秒）
   enforceMaxConcurrency: true, // 全局通用：检测到 >=5 并发自动压成最多 4 张
   closeBrowserOnExit: false,
@@ -58,7 +59,8 @@ export function saveConfig(patch) {
   merged.cdpPort = Math.max(1024, Math.min(65535, Number(merged.cdpPort) || 9333));
   merged.pauseMinSeconds = Math.max(1, Math.min(120, Number(merged.pauseMinSeconds) || 5));
   merged.pauseMaxSeconds = Math.max(merged.pauseMinSeconds, Math.min(180, Number(merged.pauseMaxSeconds) || 15));
-  merged.waitTimeoutSeconds = Math.max(60, Math.min(900, Number(merged.waitTimeoutSeconds) || 360));
+  merged.uploadTimeoutSeconds = Math.max(30, Math.min(900, Number(merged.uploadTimeoutSeconds) || 150));
+  merged.waitTimeoutSeconds = Math.max(60, Math.min(1200, Number(merged.waitTimeoutSeconds) || 360));
   merged.coalesceWindowMs = Math.max(200, Math.min(5000, Number(merged.coalesceWindowMs) || 1400));
   const validModels = new Set(["Nano Banana 3", "Nano Banana 2.1", "Nano Banana 2 Lite"]);
   merged.defaultModel = validModels.has(merged.defaultModel) ? merged.defaultModel : "Nano Banana 3";
