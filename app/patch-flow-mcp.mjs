@@ -23,7 +23,7 @@ if (existsSync(coreTs)) {
   if (csrc.includes(anchor) && !csrc.includes("upload_timeout_seconds")) {
     csrc = csrc.replace(
       /(download_quality:[^\n]+\n)/,
-      `$1  upload_timeout_seconds: z.number().int().min(30).max(900).optional(),\n  image_timeout_seconds: z.number().int().min(60).max(1200).optional(),\n  skip_rename: z.boolean().optional(),\n`,
+      `$1  image_resolution: z.enum(["1k", "2k"]).optional(),\n  thinking_level: z.enum(["Low", "Medium", "High"]).optional(),\n  upload_timeout_seconds: z.number().int().min(30).max(900).optional(),\n  image_timeout_seconds: z.number().int().min(60).max(1200).optional(),\n  skip_rename: z.boolean().optional(),\n`,
     );
     cChanged = true;
   }

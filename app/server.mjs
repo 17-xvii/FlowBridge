@@ -55,7 +55,7 @@ import {
 } from "./gemini-web.mjs";
 import { optimizeLargeRefImage } from "./ref-optimizer.mjs";
 
-const APP_VERSION = "1.3.7";
+const APP_VERSION = "1.3.8";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
@@ -114,6 +114,16 @@ const FLOW_IMAGE_MODELS = [
   { id: "nano-banana-2.1", name: "Nano Banana 2.1", note: "轻量高额度" },
   { id: "nano-banana-2-lite", name: "Nano Banana 2 Lite", note: "极速高额度" },
 ];
+
+function resolveThinkingLevel(raw, fallback = "High") {
+  const fb = ["Low", "Medium", "High"].includes(fallback) ? fallback : "High";
+  const s = String(raw || "").trim().toLowerCase();
+  if (!s) return fb;
+  if (s === "low" || s === "minimal" || s === "低") return "Low";
+  if (s === "medium" || s === "default" || s === "mid" || s === "中") return "Medium";
+  if (s === "high" || s === "max" || s === "高") return "High";
+  return fb;
+}
 
 function resolveFlowModel(requestedModel, fallbackModel) {
   const fallback = ["Nano Banana 3", "Nano Banana 2.1", "Nano Banana 2 Lite"].includes(fallbackModel)
@@ -1061,7 +1071,7 @@ async function ensureFlowSignedInAndProject(excludeBatchId = null) {
   const url = String(flow.url || "");
   if (!flow.signedIn || /\/about\b/i.test(url) || /accounts\.google\.com/i.test(url)) {
     throw new Error(
-      "独立 Flow 浏览器尚未登录：请打开 FlowBridge 面板，点击「打开 Flow 浏览器 / 去登录」完成 Google 登录并进入项目。",
+      "独立 Flow 浏览器尚未登录：请打开 FlowBridge 面板，点击「打开 Flow 登录（推荐）」完成 Google 登录并进入项目。",
     );
   }
   if (!flow.inProject) {
@@ -1086,6 +1096,7 @@ async function executeFlowBatch({
   refMeta = [],
   aspectRatio,
   downloadQuality,
+  thinkingLevel = "",
   flowModel = "Nano Banana 3",
   clientModel = "",
   requestedAspectRaw = "",
@@ -1108,6 +1119,12 @@ async function executeFlowBatch({
     log("WARN", qualityCheck.reason);
   }
   const finalQuality = qualityCheck.quality;
+  const finalThinkingLevel = resolveThinkingLevel(thinkingLevel, config.thinkingLevel || "High");
+  // 按画质与会员档位联动 Nano Banana 3 的原生 Image resolution 开关（1k / 2k）：
+  // - 1K 原生或 Free 账号 -> 网页选 1k（Free 的 2K 放大在下载菜单选 2K Upscaled）
+  // - Plus / Pro / Ultra 选 2K 原生或 4K/8K 放大 -> 网页直接选 2k 原生起步，提速且画质更扎实
+  const nativeImageResolution =
+    finalQuality === "original" || accountState.tier === "free" ? "1k" : "2k";
 
   // 若选中 Nano Banana 2 Lite，自动确保比例落在 5 种经典比例内
   const aspectCheck = clampAspectForModel(aspectRatio, flowModel);
@@ -1125,6 +1142,8 @@ async function executeFlowBatch({
     max_credits: 0,
     retries: 1,
     download_quality: finalQuality,
+    image_resolution: nativeImageResolution,
+    thinking_level: finalThinkingLevel,
     upload_timeout_seconds: uploadTimeoutSec,
     image_timeout_seconds: imageTimeoutSec,
     skip_rename: true,
@@ -1167,6 +1186,8 @@ async function executeFlowBatch({
       refDims: refDims || "无参考图",
       mappedAspect: finalAspect || "auto",
       quality: finalQuality,
+      imageResolution: nativeImageResolution,
+      thinkingLevel: flowModel === "Nano Banana 2 Lite" ? "N/A" : finalThinkingLevel,
       uploadTimeoutSec,
       imageTimeoutSec,
       promptLen: prompt.length,
@@ -1263,6 +1284,7 @@ async function executeFlowBatch({
           aspectDowngradedNote: aspectCheck.downgradedNote || "",
           qualityRequested: requestedQ,
           qualityApplied: finalQuality,
+          thinkingLevel: flowModel === "Nano Banana 2 Lite" ? "" : finalThinkingLevel,
           qualityDowngradedNote: qualityCheck.reason || "",
           outputDimensions: outDims,
           variants: deliveredImages.length,
@@ -1453,6 +1475,7 @@ function generateViaFlow({
   refEntries = [],
   aspectRatio,
   downloadQuality,
+  thinkingLevel = "",
   requestedModel = "",
   requestedAspectRaw = "",
   requestedSizeRaw = "",
@@ -1505,8 +1528,9 @@ function generateViaFlow({
   const flowModel = resolveFlowModel(requestedModel, config.defaultModel);
   const refHashes = refSlice.map((r) => r.hash || basename(r.filePath));
   const resolvedQuality = downloadQuality || config.defaultDownloadQuality || "upscaled";
+  const resolvedThinking = resolveThinkingLevel(thinkingLevel, config.thinkingLevel || "High");
   const batchKey = createHash("sha256")
-    .update(JSON.stringify({ cleanPrompt, refHashes, aspectRatio: aspectRatio || "", resolvedQuality, flowModel }))
+    .update(JSON.stringify({ cleanPrompt, refHashes, aspectRatio: aspectRatio || "", resolvedQuality, resolvedThinking, flowModel }))
     .digest("hex")
     .slice(0, 16);
 
@@ -1578,6 +1602,7 @@ function generateViaFlow({
       refMeta,
       aspectRatio,
       downloadQuality: resolvedQuality,
+      thinkingLevel: resolvedThinking,
       flowModel,
       clientModel: requestedModel,
       requestedAspectRaw,
@@ -1632,6 +1657,7 @@ function generateViaFlow({
           refMeta: batch.refMeta,
           aspectRatio: batch.aspectRatio,
           downloadQuality: batch.downloadQuality,
+          thinkingLevel: batch.thinkingLevel,
           flowModel: batch.flowModel,
           clientModel: batch.clientModel,
           requestedAspectRaw: batch.requestedAspectRaw,
@@ -1705,6 +1731,8 @@ async function handleGeminiGenerate(req, res, pathname, bodyObj, isStream) {
 
   const genCfg = bodyObj?.generationConfig || bodyObj?.generation_config || {};
   const imgCfg = genCfg?.imageConfig || genCfg?.image_config || {};
+  const thinkCfg = genCfg?.thinkingConfig || genCfg?.thinking_config || {};
+  const requestedThinking = thinkCfg?.thinkingLevel || thinkCfg?.thinking_level || "";
   const requestedAspect = imgCfg?.aspectRatio || imgCfg?.aspect_ratio || genCfg?.aspectRatio;
   const requestedSize = imgCfg?.imageSize || imgCfg?.image_size || imgCfg?.resolution;
   const aspectRatio = parseAspectRatio(requestedAspect, savedRefs[0]?.width, savedRefs[0]?.height);
@@ -1716,6 +1744,7 @@ async function handleGeminiGenerate(req, res, pathname, bodyObj, isStream) {
     refEntries: savedRefs,
     aspectRatio,
     downloadQuality,
+    thinkingLevel: requestedThinking,
     requestedModel: modelName,
     requestedAspectRaw: requestedAspect ? String(requestedAspect) : "",
     requestedSizeRaw: requestedSize ? String(requestedSize) : "",
@@ -2031,6 +2060,7 @@ const server = createServer(async (req, res) => {
       log("INFO", "已保存设置", {
         engineMode: config.engineMode,
         model: config.defaultModel,
+        thinkingLevel: config.thinkingLevel,
         quality: config.defaultDownloadQuality,
         uploadTimeoutSeconds: config.uploadTimeoutSeconds,
         waitTimeoutSeconds: config.waitTimeoutSeconds,
@@ -2065,6 +2095,15 @@ const server = createServer(async (req, res) => {
       }
       log("INFO", `已手动切换出图引擎：${labels[config.engineMode] || config.engineMode}`);
       return sendJson(res, 200, { ok: true, engineMode: config.engineMode });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/thinking") {
+      const body = JSON.parse((await readBody(req, 16 * 1024)).toString("utf8") || "{}");
+      const nextLevel = resolveThinkingLevel(body.thinkingLevel, config.thinkingLevel || "High");
+      config = saveConfig({ thinkingLevel: nextLevel });
+      const zh = nextLevel === "Low" ? "低 (Low)" : nextLevel === "Medium" ? "中 (Medium)" : "高 (High)";
+      log("INFO", `已切换 Flow 思考深度：${zh}`);
+      return sendJson(res, 200, { ok: true, thinkingLevel: config.thinkingLevel });
     }
 
     if (req.method === "POST" && pathname === "/api/panel/detect-gemini-usage") {

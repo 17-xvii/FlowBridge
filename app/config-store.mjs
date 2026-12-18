@@ -23,6 +23,7 @@ export const DEFAULT_CONFIG = {
   flowProjectName: "FlowBridgeNB3",
   engineMode: "flow_only", // "flow_only" (默认 Google Flow) | "gemini_web_only" (手动切换 Gemini 网页版)
   defaultModel: "Nano Banana 3", // Flow 默认图像模型：Nano Banana 3 / Nano Banana 2.1 / Nano Banana 2 Lite
+  thinkingLevel: "High", // Flow 思考深度（Thinking level）：Low / Medium / High（NB3 与 NB2.1 支持）
   defaultDownloadQuality: "upscaled", // "upscaled" = 2K 原生/放大, "original" = 1K 原生, "upscaled_4k" = 4K 放大, "upscaled_8k" = 8K 放大
   customDailyLimit: 0, // 0 = 按自动识别的账号会员档位套用官方参考日限额
   lowQuotaAlertPercent: 10, // Flow 剩余额度低于此百分比时显示醒目警告（0 = 关闭警告，默认 10%）
@@ -71,6 +72,8 @@ export function saveConfig(patch) {
   merged.coalesceWindowMs = Math.max(200, Math.min(5000, Number(merged.coalesceWindowMs) || 1400));
   const validModels = new Set(["Nano Banana 3", "Nano Banana 2.1", "Nano Banana 2 Lite"]);
   merged.defaultModel = validModels.has(merged.defaultModel) ? merged.defaultModel : "Nano Banana 3";
+  const validThink = new Set(["Low", "Medium", "High"]);
+  merged.thinkingLevel = validThink.has(merged.thinkingLevel) ? merged.thinkingLevel : "High";
   const validEngines = new Set(["flow_only", "gemini_web_only"]);
   merged.engineMode = validEngines.has(merged.engineMode) ? merged.engineMode : "flow_only";
   merged.customDailyLimit = Math.max(0, Math.min(5000, Number(merged.customDailyLimit) || 0));

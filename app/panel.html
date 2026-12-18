@@ -1199,13 +1199,21 @@
             </div>
           </div>
 
-          <!-- 手动二选一出图引擎切换条 + 目录快捷操作 -->
+          <!-- 手动二选一出图引擎 + Flow 思考深度快捷切换条 + 目录快捷操作 -->
           <div class="engine-bar">
             <div class="engine-bar-left">
               <span class="engine-label">出图引擎</span>
               <div class="engine-seg" id="engineSeg" role="group" aria-label="出图引擎">
                 <button type="button" data-engine="flow_only" class="active">Google Flow（推荐）</button>
                 <button type="button" data-engine="gemini_web_only">Gemini 网页版</button>
+              </div>
+              <div id="thinkingSegWrap" style="display: inline-flex; align-items: center; gap: 8px; margin-left: 4px;">
+                <span class="engine-label">思考深度</span>
+                <div class="engine-seg" id="runThinkingSeg" role="group" aria-label="Flow 思考深度">
+                  <button type="button" data-thinking="Low">低</button>
+                  <button type="button" data-thinking="Medium">中</button>
+                  <button type="button" data-thinking="High" class="active">高</button>
+                </div>
               </div>
             </div>
             <div class="btn-row">
@@ -1523,6 +1531,20 @@
 
               <div class="setting-row" style="padding: 11px 0; margin-top: 11px; border-top: 1px solid var(--border);">
                 <div class="setting-info">
+                  <div class="setting-name">Flow 思考深度（Thinking level）</div>
+                  <div class="setting-hint" id="thinkingSettingHint">控制 Nano Banana 3 / 2.1 生图前的推理深度（均 0 积分）；低更快，高更精细（2 Lite 无此项会自动跳过）</div>
+                </div>
+                <div class="setting-ctrl" style="min-width: auto;">
+                  <div class="theme-seg" id="cfgThinkingSeg" role="group" aria-label="Flow 思考深度设置">
+                    <button type="button" data-thinking-cfg="Low">低 · Low</button>
+                    <button type="button" data-thinking-cfg="Medium">中 · Medium</button>
+                    <button type="button" data-thinking-cfg="High" class="active">高 · High</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="setting-row" style="padding: 11px 0;">
+                <div class="setting-info">
                   <div class="setting-name">超大参考图自动轻量化（加速首次上传）</div>
                   <div class="setting-hint">超过 3 MB 且不含透明通道的 PNG 自动保持原分辨率转 94% 质量 JPG，大幅缩短传图耗时；含透明像素自动保留原 PNG</div>
                 </div>
@@ -1741,7 +1763,7 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const PAGE_VERSION = "1.3.7";
+    const PAGE_VERSION = "1.3.8";
     let currentTab = "setup";
     let dirtySetup = false;
     let dirtySettings = false;
@@ -1919,6 +1941,37 @@
           showToast("切换引擎失败: " + e.message);
         }
       });
+    });
+
+    function thinkingShortLabel(level) {
+      if (level === "Low") return "思考低";
+      if (level === "Medium") return "思考中";
+      return "思考高";
+    }
+    function syncThinkingSegUI(level) {
+      const val = level === "Low" || level === "Medium" ? level : "High";
+      document.querySelectorAll("#runThinkingSeg button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.thinking === val);
+      });
+      document.querySelectorAll("#cfgThinkingSeg button").forEach((b) => {
+        b.classList.toggle("active", b.dataset.thinkingCfg === val);
+      });
+    }
+    async function setThinkingLevelImmediate(level) {
+      syncThinkingSegUI(level);
+      try {
+        await api("/api/panel/thinking", "POST", { thinkingLevel: level });
+        showToast("已切换 Flow 思考深度：" + (level === "Low" ? "低 (Low)" : level === "Medium" ? "中 (Medium)" : "高 (High)"));
+        refreshState(false);
+      } catch (e) {
+        showToast("切换思考深度失败: " + e.message);
+      }
+    }
+    document.querySelectorAll("#runThinkingSeg button").forEach((btn) => {
+      btn.addEventListener("click", () => setThinkingLevelImmediate(btn.dataset.thinking));
+    });
+    document.querySelectorAll("#cfgThinkingSeg button").forEach((btn) => {
+      btn.addEventListener("click", () => setThinkingLevelImmediate(btn.dataset.thinkingCfg));
     });
 
     // ---------- 渲染 ----------
@@ -2256,7 +2309,7 @@
       const notes = [trace.aspectDowngradedNote, trace.qualityDowngradedNote].filter(Boolean);
       body.innerHTML =
         '<div class="trace-row">' +
-        '<div class="trace-cell"><small>实际通道与模型</small><span>' + escapeHtml((trace.engine || "Flow") + " · " + trace.flowModel) + "</span></div>" +
+        '<div class="trace-cell"><small>实际通道与模型</small><span>' + escapeHtml((trace.engine || "Flow") + " · " + trace.flowModel + (trace.thinkingLevel ? " · " + thinkingShortLabel(trace.thinkingLevel) : "")) + "</span></div>" +
         '<div class="trace-cell"><small>请求尺寸 / 参考图实测</small><span>' + escapeHtml(trace.requestedAspectRaw + " / " + trace.refDimensions) + "</span></div>" +
         '<div class="trace-cell"><small>输出规格 & 画质</small><span>' + escapeHtml(trace.mappedAspect + " · " + qualityLabel(trace.qualityApplied, lastAccountCache?.tier)) + "</span></div>" +
         '<div class="trace-cell"><small>最终回传图像像素</small><span>' + escapeHtml(trace.outputDimensions) + "</span></div>" +
@@ -2304,6 +2357,10 @@
         b.classList.toggle("active", b.dataset.engine === engineMode);
       });
       const isGeminiMode = engineMode === "gemini_web_only";
+      const curThink = cfg.thinkingLevel === "Low" || cfg.thinkingLevel === "Medium" ? cfg.thinkingLevel : "High";
+      const isLiteModel = (cfg.defaultModel || "") === "Nano Banana 2 Lite";
+      document.getElementById("thinkingSegWrap").style.display = isGeminiMode ? "none" : "inline-flex";
+      syncThinkingSegUI(curThink);
       document.getElementById("ovConcTitle").textContent = isGeminiMode ? "Gemini 并发通道" : "Flow 并发通道";
       document.getElementById("concCapHint").textContent = isGeminiMode ? "上限 1" : "上限 4";
       document.getElementById("concMeter").textContent =
@@ -2414,7 +2471,7 @@
         document.getElementById("flowSub").textContent = flowDesc;
 
         document.getElementById("ovSpecTitle").textContent = "模型与画质";
-        document.getElementById("ovSpecTag").textContent = "原生无水印";
+        document.getElementById("ovSpecTag").textContent = isLiteModel ? "原生无水印" : thinkingShortLabel(curThink) + " · 无水印";
         document.getElementById("ovSpecDot").className = "dot ok";
         document.getElementById("gwModeText").textContent =
           (cfg.defaultModel || "Nano Banana 3").replace("Nano Banana ", "NB") + " · " + qualityLabel(cfg.defaultDownloadQuality, acc.tier);
@@ -2488,11 +2545,12 @@
         }
       }
 
-      // 底栏摘要（已删除“死守 0 积分”）
+      // 底栏摘要
       document.getElementById("footerSummary").textContent =
         "http://" + cfg.host + ":" + ports.port + "/ · " +
         engineShortLabel(engineMode) + " · " +
-        (cfg.defaultModel || "Nano Banana 3") + " · " +
+        (cfg.defaultModel || "Nano Banana 3") +
+        (isGeminiMode || isLiteModel ? "" : " · " + thinkingShortLabel(curThink)) + " · " +
         qualityLabel(cfg.defaultDownloadQuality, acc.tier);
 
       renderLiveProgress(lp, cfg);
