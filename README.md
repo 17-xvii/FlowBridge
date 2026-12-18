@@ -15,7 +15,7 @@
   - **Flow 今日统计**（记录经本软件出图张数，写死 `max_credits: 0` 绝不扣视频积分）+ **Gemini 网页版实时用量**（直读官网 `/usage` 全端真实 5 小时窗口与周上限百分比，同步水印开关状态）。
 - **Flow 首次协议弹窗自动检测、代点与手动提醒**：配置页实时扫描 Flow 欢迎/条款/引导弹窗并一键自动勾选点掉（严格黑名单防误点登出/删除）；底层上传参考图自动点击首次 `Rights to use this image`（`I agree`），若遇无法自动点掉的特殊弹窗立刻置顶浏览器提醒用户手动确认。
 - **自定义出图文件夹与磁盘自动清理保护**：支持原生 Windows 选文件夹自定义出图目录；可自由调整保留上限（默认 **10 GB**，最低不得小于 **1 GB**，小于 1 GB 弹窗拦截），超出上限自动按时间清理最旧出图，磁盘剩余不足 1 GB 自动预警。
-- **三款 Flow 模型直出 + 会员自动解锁画质 + 全软件通用 4 并发调度**：`/v1/models` 与 `/v1beta/models` 首位暴露 `nano-banana-3`、`nano-banana-2.1`、`nano-banana-2-lite`；登录后自动识别 Free / Plus / Pro / Ultra 档位锁/解锁 2K/4K/8K；短窗口同图 2～4 张自动合并 Flow `x2/x3/x4` 提速，≥5 张自动压回 4 张。
+- **三款 Flow 模型直出 + 会员自动解锁画质 + 全软件通用 4 并发调度 & 极速并行下载**：`/v1/models` 与 `/v1beta/models` 精简直出 `nano-banana-3`、`nano-banana-2.1`、`nano-banana-2-lite`；登录后自动识别 Free / Plus / Pro / Ultra 档位锁/解锁 2K/4K/8K；短窗口同图 2～4 张自动合并 Flow `x2/x3/x4`（攒满 4 张 0ms 立刻发车），≥5 张自动压回 4 张；单页连续触发多张并行 2K 下载并逐张流式秒回，支持超大无透明 PNG 参考图自动原分辨率高清轻量化加速首次上传。
 - **请求尺寸全链路监听 & 修图深度优化**：
   - 写死 `max_credits: 0`，**绝不误扣**你的 Google Flow 视频积分；
   - 自动读取参考图真实宽高像素并匹配输出规格，在控制面板实时展示「客户端请求 → 参考图实测像素 → 实际规格与画质 → 回传像素」全链路追踪；
@@ -66,7 +66,7 @@ Google Flow (https://flow.google.com/?hl=en · Nano Banana 3 · 0 积分)
 
 > **无需安装 Node.js、Git 或任何开发环境**，仅需 Windows 10/11 以及已安装的 Chrome / Edge / Brave 浏览器。
 
-1. 前往本仓库 **[Releases](https://github.com/17-xvii/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.3.3-win-portable.zip`。
+1. 前往本仓库 **[Releases](https://github.com/17-xvii/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.3.4-win-portable.zip`。
 2. 解压到**非 OneDrive 同步目录**（例如 `D:\FlowBridge`）。
 3. 双击运行 **`FlowBridge.exe`**：
    - 首次运行会自动弹出独立的深色中文控制面板，右下角托盘出现 `FB` 图标。

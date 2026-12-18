@@ -33,6 +33,7 @@ export const DEFAULT_CONFIG = {
   uploadTimeoutSeconds: 150, // 参考图上传与处理截断时间（秒），默认 150s，可自定义
   waitTimeoutSeconds: 360, // 单批出图最大等待截断时间（秒），默认 360s，可自定义
   coalesceWindowMs: 1400, // 同图同提示词并发自动合并窗口（毫秒）
+  optimizeLargeRefImages: true, // 超大无透明 PNG 参考图自动转原分辨率 94% 高清 JPG，大幅加速首次上传
   enforceMaxConcurrency: true, // 全局通用：检测到 >=5 并发自动压成最多 4 张
   closeBrowserOnExit: false,
   closeAction: "hide", // "hide" = 默认隐藏到系统托盘, "exit" = 直接彻底退出
@@ -72,6 +73,7 @@ export function saveConfig(patch) {
   merged.maxOutputStorageGb = Number.isFinite(rawGb) ? Math.max(1, Math.min(500, Math.round(rawGb * 10) / 10)) : 10;
   const validQ = new Set(["original", "upscaled", "upscaled_4k", "upscaled_8k"]);
   merged.defaultDownloadQuality = validQ.has(merged.defaultDownloadQuality) ? merged.defaultDownloadQuality : "upscaled";
+  merged.optimizeLargeRefImages = merged.optimizeLargeRefImages !== false;
   merged.enforceMaxConcurrency = merged.enforceMaxConcurrency !== false;
   merged.closeBrowserOnExit = Boolean(merged.closeBrowserOnExit);
   const validClose = new Set(["hide", "exit"]);

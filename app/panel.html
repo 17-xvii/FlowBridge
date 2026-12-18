@@ -665,6 +665,10 @@
     .live-sub-head span:last-child { font-family: Consolas, monospace; color: var(--text); font-weight: 600; }
     .live-sub-tile.is-done { border-color: var(--ok-border); }
     .live-sub-tile.is-done .live-sub-head span:last-child { color: var(--ok-text); }
+    .live-sub-tile.is-downloading { border-color: var(--accent-border); background: var(--accent-soft); }
+    .live-sub-tile.is-downloading .live-sub-head span:last-child { color: var(--accent-text); font-family: "Microsoft YaHei UI", sans-serif; }
+    .live-progress-card.pacing { border-color: var(--warn-border); }
+    .live-progress-card.pacing .live-pct-big { color: var(--warn-text); }
 
     .tier-badge {
       display: inline-flex;
@@ -1216,7 +1220,7 @@
               <div class="live-idle-left">
                 <span class="dot ok"></span>
                 <strong>实时生图进度</strong>
-                <span>待命中 · 发起出图后自动同步 Flow 上传、生图百分比与多并发分项进度</span>
+                <span>待命中 · 发起出图后自动同步 Flow 上传、生图、并行下载与冷却倒计时</span>
               </div>
               <span class="section-desc" id="liveTimeoutSummary">上传截断 150s · 生图上限 360s</span>
             </div>
@@ -1500,7 +1504,20 @@
                 </div>
               </div>
 
-              <div class="setting-row" style="padding: 11px 0 0; margin-top: 11px; border-top: 1px solid var(--border); border-bottom: none;">
+              <div class="setting-row" style="padding: 11px 0; margin-top: 11px; border-top: 1px solid var(--border);">
+                <div class="setting-info">
+                  <div class="setting-name">超大参考图自动高清轻量化（加速首次上传）</div>
+                  <div class="setting-hint">超过 3 MB 且不含透明通道的 PNG 自动保持原分辨率转 94% 高清 JPG，大幅缩短传图耗时；含透明像素自动保留原 PNG</div>
+                </div>
+                <div class="setting-ctrl" style="min-width: auto;">
+                  <label class="toggle">
+                    <input type="checkbox" id="cfgOptimizeRef" />
+                    <span class="toggle-track"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="setting-row" style="padding: 11px 0 0; border-bottom: none;">
                 <div class="setting-info">
                   <div class="setting-name">超过 4 并发自动压至 4 张（全接入软件通用）</div>
                   <div class="setting-hint">开启后当软件同时涌入 5 张及以上并发时，自动压回 4 张并拦截多余请求</div>
@@ -2080,7 +2097,8 @@
       }
 
       const isDone = Boolean(lp.completed || lp.stage === "done");
-      card.className = "section-card live-progress-card " + (isDone ? "done" : "running");
+      const isPacing = !isDone && lp.stage === "pacing";
+      card.className = "section-card live-progress-card " + (isDone ? "done" : isPacing ? "pacing" : "running");
       idleLine.style.display = "none";
       activeWrap.style.display = "block";
 
@@ -2089,10 +2107,11 @@
       document.getElementById("liveEngineBadge").textContent =
         (lp.engine || "Google Flow") + (lp.model && lp.model !== lp.engine ? " · " + lp.model.replace("Nano Banana ", "NB") : "");
       const pct = Math.max(0, Math.min(100, Number(lp.percent || 0)));
-      document.getElementById("livePctText").textContent = pct + "%";
+      document.getElementById("livePctText").textContent =
+        isPacing && lp.pacingSeconds > 0 ? "冷却 " + lp.pacingSeconds + "s" : pct + "%";
       const fill = document.getElementById("liveMainFill");
       fill.style.width = pct + "%";
-      fill.className = "q-fill";
+      fill.className = isPacing ? "q-fill warn" : "q-fill";
       document.getElementById("liveDetailText").textContent = lp.detail || "处理中...";
       document.getElementById("liveElapsedText").textContent =
         isDone ? "已完成 · 共 " + (lp.elapsedSec || 0) + "s" : "已耗时 " + (lp.elapsedSec || 0) + "s";
@@ -2106,10 +2125,16 @@
         for (const it of items) {
           const itemPct = Math.max(0, Math.min(100, Number(it.percent || 0)));
           const itemDone = it.status === "done" || itemPct >= 100;
+          const itemDownloading = !itemDone && it.status === "downloading";
           const tile = document.createElement("div");
-          tile.className = "live-sub-tile" + (itemDone ? " is-done" : "");
+          tile.className = "live-sub-tile" + (itemDone ? " is-done" : itemDownloading ? " is-downloading" : "");
+          const statusText = itemDone
+            ? "已回传 ✓"
+            : itemDownloading
+              ? "下载中"
+              : (it.status === "pending" ? "排队" : itemPct + "%");
           tile.innerHTML =
-            '<div class="live-sub-head"><span>图 ' + it.index + '</span><span>' + (itemDone ? "100% ✓" : (it.status === "pending" ? "排队" : itemPct + "%")) + '</span></div>' +
+            '<div class="live-sub-head"><span>图 ' + it.index + '</span><span>' + statusText + '</span></div>' +
             '<div class="q-track" style="height:5px;"><div class="q-fill" style="width:' + itemPct + '%"></div></div>';
           subGrid.appendChild(tile);
         }
@@ -2256,7 +2281,15 @@
       if (conc.activeImages > 0 || (lp.active && !lp.completed)) {
         topDot.className = "dot warn";
         const pctTag = typeof lp.percent === "number" ? " " + lp.percent + "%" : "";
-        topStatus.textContent = (lp.stage === "upload" ? "上传参考图" : "出图中") + pctTag + " (" + (lp.elapsedSec ?? conc.elapsedSec) + "s)";
+        if (lp.stage === "pacing") {
+          topStatus.textContent = "防风控冷却 (" + (lp.pacingSeconds > 0 ? lp.pacingSeconds + "s" : "等待中") + ")";
+        } else if (lp.stage === "upload") {
+          topStatus.textContent = "上传参考图" + pctTag + " (" + (lp.elapsedSec ?? conc.elapsedSec) + "s)";
+        } else if (lp.stage === "download") {
+          topStatus.textContent = "并行下载中" + pctTag + " (" + (lp.elapsedSec ?? conc.elapsedSec) + "s)";
+        } else {
+          topStatus.textContent = "出图中" + pctTag + " (" + (lp.elapsedSec ?? conc.elapsedSec) + "s)";
+        }
       } else if (flowReady) {
         topDot.className = "dot ok";
         topStatus.textContent = "已就绪 · 待命中";
@@ -2313,6 +2346,7 @@
         document.getElementById("cfgCoalesceMs").value = cfg.coalesceWindowMs ?? 1400;
         document.getElementById("cfgUploadTimeoutSec").value = cfg.uploadTimeoutSeconds ?? 150;
         document.getElementById("cfgTimeoutSec").value = cfg.waitTimeoutSeconds ?? 360;
+        document.getElementById("cfgOptimizeRef").checked = cfg.optimizeLargeRefImages !== false;
         document.getElementById("cfgEnforce4").checked = cfg.enforceMaxConcurrency !== false;
         document.getElementById("cfgAutostart").checked = Boolean(s.autostart?.enabled);
         document.getElementById("cfgCloseBrowser").checked = Boolean(cfg.closeBrowserOnExit);
@@ -2338,7 +2372,7 @@
     for (const id of ["cfgBrowser", "cfgProjectName", "cfgApiKey", "cfgPort", "cfgMcpPort", "cfgCdpPort"]) {
       document.getElementById(id).addEventListener("change", () => { dirtySetup = true; });
     }
-    for (const id of ["cfgOutputDir", "cfgMaxStorageGb", "cfgModel", "cfgQuality", "cfgPauseMin", "cfgPauseMax", "cfgCloseAction", "cfgDailyLimit", "cfgCoalesceMs", "cfgUploadTimeoutSec", "cfgTimeoutSec", "cfgEnforce4", "cfgCloseBrowser"]) {
+    for (const id of ["cfgOutputDir", "cfgMaxStorageGb", "cfgModel", "cfgQuality", "cfgPauseMin", "cfgPauseMax", "cfgCloseAction", "cfgDailyLimit", "cfgCoalesceMs", "cfgUploadTimeoutSec", "cfgTimeoutSec", "cfgOptimizeRef", "cfgEnforce4", "cfgCloseBrowser"]) {
       document.getElementById(id).addEventListener("change", () => {
         dirtySettings = true;
         document.getElementById("dirtyPill").classList.add("show");
@@ -2392,6 +2426,7 @@
           coalesceWindowMs: Number(document.getElementById("cfgCoalesceMs").value),
           uploadTimeoutSeconds: Math.max(30, Number(document.getElementById("cfgUploadTimeoutSec").value) || 150),
           waitTimeoutSeconds: Number(document.getElementById("cfgTimeoutSec").value),
+          optimizeLargeRefImages: document.getElementById("cfgOptimizeRef").checked,
           enforceMaxConcurrency: document.getElementById("cfgEnforce4").checked,
           closeBrowserOnExit: document.getElementById("cfgCloseBrowser").checked,
         });

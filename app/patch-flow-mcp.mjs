@@ -1,8 +1,9 @@
 // 自动为拉取的上游 GTAI-1/flow-mcp 源码注入 FlowBridge 专属优化补丁：
-// 1. core.ts: 支持 scene.upload_timeout_seconds（默认 150s）与 image_timeout_seconds（默认 360s）
-// 2. flow.ts: typePrompt 分块 insertText 保留原始字符并回读校验，杜绝空提示词白跑原图
-// 3. flow.ts: waitForUpload / uploadAsset 支持自定义上传截断时间、同哈希秒传复用与自动点掉 Rights 版权框
-// 4. flow.ts: runGeneration / waitForNewMedia 上报细粒度阶段与多并发百分比进度（供控制面板实时展示）
+// 1. core.ts: 支持 scene.upload_timeout_seconds（默认 150s）、image_timeout_seconds（默认 360s）、skip_rename 及 wait.known_files 流式唤醒
+// 2. queue.ts: 防风控冷却期实时计算剩余倒计时秒数，供面板展示实时冷却进度
+// 3. flow.ts: typePrompt 分块 insertText 保留原始字符并回读校验，杜绝空提示词白跑原图
+// 4. flow.ts: waitForUpload / uploadAsset 支持自定义上传截断时间、同哈希秒传复用与自动点掉 Rights 版权框
+// 5. flow.ts: runGeneration 单页连续触发并行 2K 下载 + 收割器高频流式落盘回传（v1.3.4）
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,18 +12,47 @@ const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const root = resolve(__dirname, "..");
 const flowTs = join(root, "runtime", "flow-mcp", "src", "flow.ts");
 const coreTs = join(root, "runtime", "flow-mcp", "src", "core.ts");
+const queueTs = join(root, "runtime", "flow-mcp", "src", "queue.ts");
 
 let patched = 0;
 
 if (existsSync(coreTs)) {
   let csrc = readFileSync(coreTs, "utf8");
+  let cChanged = false;
   const anchor = 'download_quality: z.enum(["original", "upscaled", "upscaled_4k", "upscaled_8k"]).optional()';
   if (csrc.includes(anchor) && !csrc.includes("upload_timeout_seconds")) {
     csrc = csrc.replace(
       /(download_quality:[^\n]+\n)/,
-      `$1  upload_timeout_seconds: z.number().int().min(30).max(900).optional(),\n  image_timeout_seconds: z.number().int().min(60).max(1200).optional(),\n`,
+      `$1  upload_timeout_seconds: z.number().int().min(30).max(900).optional(),\n  image_timeout_seconds: z.number().int().min(60).max(1200).optional(),\n  skip_rename: z.boolean().optional(),\n`,
     );
+    cChanged = true;
+  }
+  if (!csrc.includes("known_files")) {
+    csrc = csrc.replace(
+      /(timeout_seconds: z\.number\(\)\.int\(\)\.min\(5\)\.max\(600\)\.default\(300\),)/,
+      `$1\n    known_files: z.number().int().min(0).optional(),`,
+    );
+    cChanged = true;
+  }
+  if (cChanged) {
     writeFileSync(coreTs, csrc, "utf8");
+    patched++;
+  }
+}
+
+if (existsSync(queueTs)) {
+  let qsrc = readFileSync(queueTs, "utf8");
+  if (qsrc.includes("pausedReason: string | null = null;") && !qsrc.includes("pausedUntil")) {
+    qsrc = qsrc
+      .replace(
+        "pausedReason: string | null = null;",
+        `private pausedUntil = 0;\n  get pausedReason(): string | null {\n    if (!this.pausedUntil) return null;\n    const left = Math.ceil((this.pausedUntil - Date.now()) / 1000);\n    return left > 0 ? \`pacing: next generation in \${left}s\` : null;\n  }`,
+      )
+      .replace(
+        /this\.pausedReason = `pacing: next generation in \$\{Math\.ceil\(remaining \/ 1000\)\}s`;\s*await new Promise\(\(r\) => setTimeout\(r, remaining\)\);\s*this\.pausedReason = null;/,
+        `this.pausedUntil = Date.now() + remaining;\n          await new Promise((r) => setTimeout(r, remaining));\n          this.pausedUntil = 0;`,
+      );
+    writeFileSync(queueTs, qsrc, "utf8");
     patched++;
   }
 }

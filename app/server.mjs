@@ -52,8 +52,9 @@ import {
   loadGeminiUsageState,
   mapAspectToGeminiWeb,
 } from "./gemini-web.mjs";
+import { optimizeLargeRefImage } from "./ref-optimizer.mjs";
 
-const APP_VERSION = "1.3.3";
+const APP_VERSION = "1.3.4";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
@@ -173,6 +174,26 @@ const concurrencyStats = {
   lastClampNote: "",
 };
 
+function parsePacingProgress(pacingText, variants = 1, startedAt = Date.now(), imageTimeoutSec = 360) {
+  const m = String(pacingText || "").match(/(\d+)\s*s/i);
+  const remainSec = m ? Math.max(1, Number(m[1])) : 0;
+  const elapsedSec = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+  const totalCount = Math.max(1, Number(variants || 1));
+  return {
+    stage: "pacing",
+    stageLabel: remainSec > 0 ? `防风控冷却中（还有 ${remainSec}s）` : "防风控冷却中",
+    percent: 6,
+    detail: remainSec > 0
+      ? `为保护账号零风险，Flow 批次间隔自动冷却中，还有 ${remainSec} 秒自动开始生成`
+      : "正在等待前一批次防风控冷却结束，马上自动开始",
+    elapsedSec,
+    timeoutSec: imageTimeoutSec,
+    pacingSeconds: remainSec,
+    items: Array.from({ length: totalCount }, (_, i) => ({ index: i + 1, percent: 0, status: "pending" })),
+    raw: String(pacingText || ""),
+  };
+}
+
 function parseFlowProgress(raw, variants = 1, startedAt = Date.now(), uploadTimeoutSec = 150, imageTimeoutSec = 360) {
   const elapsedSec = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
   const text = String(raw || "").trim();
@@ -228,7 +249,7 @@ function parseFlowProgress(raw, variants = 1, startedAt = Date.now(), uploadTime
     return { ...base, stage: "prompt", stageLabel: "写入提示词并校验", percent: 24, detail: text.slice(7) || "校验提示词已完整写入" };
   }
   if (text.startsWith("stream:")) {
-    // 格式: stream:sentOrDone/total:p1,p2,p3:elapsed/limit[:action]
+    // 格式: stream:sentOrDone/total:p1,p2,p3:elapsed/limit[:action][:triggeredCount]
     const parts = text.split(":");
     const [doneStr, totalStr] = (parts[1] || `0/${variants}`).split("/");
     const doneCount = Math.max(0, Number(doneStr || 0));
@@ -241,25 +262,35 @@ function parseFlowProgress(raw, variants = 1, startedAt = Date.now(), uploadTime
     const genElapsed = Number(genElStr || elapsedSec);
     const genLimit = Number(genLimStr || imageTimeoutSec);
     const action = parts[4] || "";
+    const parsedTriggered = parts[5] !== undefined && parts[5] !== "" ? Number(parts[5]) : NaN;
+    const triggeredCount = Number.isFinite(parsedTriggered) ? Math.max(doneCount, Math.min(totalCount, parsedTriggered)) : doneCount;
+    const inFlightDownloads = Math.max(0, triggeredCount - doneCount);
 
     const items = [];
     for (let i = 0; i < totalCount; i++) {
       if (i < doneCount) {
         items.push({ index: i + 1, percent: 100, status: "done" });
+      } else if (i < triggeredCount || action === `downloading-${i + 1}`) {
+        items.push({ index: i + 1, percent: 95, status: "downloading" });
       } else {
-        const p = pctList[i - doneCount];
-        const isDownloadingThis = action === `downloading-${i + 1}`;
+        const p = pctList[i - triggeredCount];
         items.push({
           index: i + 1,
-          percent: isDownloadingThis ? 96 : Number.isFinite(p) ? p : 0,
-          status: isDownloadingThis ? "running" : Number.isFinite(p) ? "running" : "pending",
+          percent: Number.isFinite(p) ? p : 0,
+          status: Number.isFinite(p) ? "running" : "pending",
         });
       }
     }
     const avg = Math.round(items.reduce((acc, it) => acc + it.percent, 0) / items.length);
     let stageLabel = totalCount > 1 ? `Flow 流式出图中 (x${totalCount})` : "Flow 实时生图中";
-    let detail = `已下载回传 ${doneCount} / ${totalCount} 张 · 已耗时 ${genElapsed}s / 上限 ${genLimit}s`;
-    if (action.startsWith("downloading-")) {
+    let detail = `已回传 ${doneCount} / ${totalCount} 张 · 已耗时 ${genElapsed}s / 上限 ${genLimit}s`;
+    if (inFlightDownloads > 0) {
+      stageLabel = `并行 2K 下载中（已触发 ${triggeredCount}/${totalCount} · 已回传 ${doneCount}/${totalCount}）`;
+      detail = `${inFlightDownloads} 张正在并行放大下载，谁先落盘立刻回传 · 已耗时 ${genElapsed}s`;
+    } else if (action.startsWith("trigger-")) {
+      stageLabel = `已触发并行下载 ${triggeredCount} / ${totalCount} 张`;
+      detail = `已回传 ${doneCount} / ${totalCount} 张，继续监控其余卡片 · 已耗时 ${genElapsed}s`;
+    } else if (action.startsWith("downloading-")) {
       const n = action.slice("downloading-".length);
       stageLabel = `边出边下 · 正在下载第 ${n} / ${totalCount} 张`;
       detail = `已回传 ${doneCount} 张，第 ${n} 张下载完将立即返回 · 已耗时 ${genElapsed}s`;
@@ -268,16 +299,21 @@ function parseFlowProgress(raw, variants = 1, startedAt = Date.now(), uploadTime
       detail = doneCount < totalCount
         ? `第 ${doneCount} 张已返回软件，继续等待其余 ${totalCount - doneCount} 张 · 已耗时 ${genElapsed}s`
         : `全部 ${totalCount} 张已回传 · 已耗时 ${genElapsed}s`;
+    } else if (action === "retrigger") {
+      stageLabel = `正在补点缺失卡片（已回传 ${doneCount}/${totalCount}）`;
+      detail = `检测到部分并行下载耗时过长，已自动补触发一次 · 已耗时 ${genElapsed}s`;
     } else if (action === "retrying") {
       stageLabel = "Flow 部分卡片重试中";
     }
     return {
       ...base,
-      stage: "generating",
+      stage: inFlightDownloads > 0 ? "download" : "generating",
       stageLabel,
       percent: Math.max(2, Math.min(99, avg)),
       detail,
       timeoutSec: genLimit,
+      triggeredCount,
+      doneCount,
       items,
     };
   }
@@ -353,15 +389,18 @@ async function syncLiveFlowProgress() {
   const flowBatches = [...runningBatches.values()].filter((b) => b.engine === "Google Flow" && b.jobId);
   if (!flowBatches.length) return;
   const now = Date.now();
-  if (now - lastProgressPollAt < 1200) return;
+  if (now - lastProgressPollAt < 400) return;
   lastProgressPollAt = now;
   try {
     const st = await callFlowApi("status", { detailed: false });
     const jobs = Array.isArray(st?.jobs) ? st.jobs : [];
+    const pacing = st?.pacing || "";
     for (const b of flowBatches) {
       const j = jobs.find((x) => x.id === b.jobId);
       if (j?.progress) {
         b.progress = parseFlowProgress(j.progress, b.variants, b.startedAt, b.uploadTimeoutSec, b.imageTimeoutSec);
+      } else if (j?.status === "queued" && pacing) {
+        b.progress = parsePacingProgress(pacing, b.variants, b.startedAt, b.imageTimeoutSec);
       }
     }
   } catch {
@@ -591,6 +630,40 @@ function cleanupOldRefs(forceAll = false) {
   return removed;
 }
 
+async function saveRefImageBuffer(rawBuf, mimeHint, prefix = "ref") {
+  const origMeta = inspectImageBuffer(rawBuf);
+  const origHash = createHash("sha256").update(rawBuf).digest("hex").slice(0, 16);
+  let buf = rawBuf;
+  let meta = origMeta;
+
+  if (config.optimizeLargeRefImages !== false && origMeta.ext === ".png" && rawBuf.length > 3 * 1024 * 1024) {
+    const opt = await optimizeLargeRefImage(rawBuf, origMeta, origHash, { enabled: true });
+    if (opt.optimized) {
+      buf = opt.buf;
+      meta = { mime: opt.mime, ext: opt.ext, width: opt.width, height: opt.height };
+      if (!opt.fromCache) {
+        const mbFrom = (opt.origBytes / 1048576).toFixed(2);
+        const mbTo = (opt.finalBytes / 1048576).toFixed(2);
+        log("INFO", `超大参考图已自动轻量化：${mbFrom} MB PNG → ${mbTo} MB 高清 JPG（${opt.width || "?"}×${opt.height || "?"}，耗时 ${opt.elapsedMs}ms）`);
+      }
+    } else if (opt.reason === "alpha_preserved" && !opt.fromCache) {
+      log("INFO", `检测到参考图含真实透明通道，已保留原始 PNG（${(rawBuf.length / 1048576).toFixed(2)} MB）`);
+    }
+  }
+
+  const hash = createHash("sha256").update(buf).digest("hex").slice(0, 16);
+  const ext =
+    meta.ext ||
+    (mimeHint?.includes("jpeg") || mimeHint?.includes("jpg")
+      ? ".jpg"
+      : mimeHint?.includes("webp")
+        ? ".webp"
+        : ".png");
+  const filePath = join(REF_DIR, `${prefix}-${hash}${ext}`);
+  if (!existsSync(filePath)) writeFileSync(filePath, buf);
+  return { filePath, hash, ...meta };
+}
+
 async function saveRefImageFromData(base64OrUrl, mimeHint) {
   let buf;
   if (/^https?:\/\//i.test(base64OrUrl)) {
@@ -601,18 +674,7 @@ async function saveRefImageFromData(base64OrUrl, mimeHint) {
     const cleaned = base64OrUrl.replace(/^data:[^;]+;base64,/i, "").replace(/\s+/g, "");
     buf = Buffer.from(cleaned, "base64");
   }
-  const hash = createHash("sha256").update(buf).digest("hex").slice(0, 16);
-  const meta = inspectImageBuffer(buf);
-  const ext =
-    meta.ext ||
-    (mimeHint?.includes("jpeg") || mimeHint?.includes("jpg")
-      ? ".jpg"
-      : mimeHint?.includes("webp")
-        ? ".webp"
-        : ".png");
-  const filePath = join(REF_DIR, `ref-${hash}${ext}`);
-  if (!existsSync(filePath)) writeFileSync(filePath, buf);
-  return { filePath, hash, ...meta };
+  return saveRefImageBuffer(buf, mimeHint, "ref");
 }
 
 function parseMultipart(bodyBuf, contentType) {
@@ -878,9 +940,9 @@ async function probeFlowQuick(force = false) {
   }
 }
 
-async function ensureFlowSignedInAndProject() {
-  // 当已有 Flow 批次在跑图时跳过 DOM 检查，避免多并发抢占浏览器焦点
-  if ([...runningBatches.values()].some((b) => b.engine === "Google Flow")) return;
+async function ensureFlowSignedInAndProject(excludeBatchId = null) {
+  // 当已有其他 Flow 批次在跑图时跳过 DOM 检查，避免多并发抢占浏览器焦点
+  if ([...runningBatches.values()].some((b) => b.engine === "Google Flow" && b.id !== excludeBatchId)) return;
   const st = await callFlowApi("status", { detailed: false });
   const flow = st?.flow || {};
   const url = String(flow.url || "");
@@ -919,7 +981,6 @@ async function executeFlowBatch({
   onImageReady = null,
 }) {
   cleanupOldRefs(false);
-  await ensureFlowSignedInAndProject();
 
   const safeVariants = Math.max(1, Math.min(MAX_FLOW_CONCURRENCY, variants));
   const refs = refFiles.slice(0, 3);
@@ -978,23 +1039,26 @@ async function executeFlowBatch({
     progress: parseFlowProgress("setup:正在向 Flow 提交任务", safeVariants, startMs, uploadTimeoutSec, imageTimeoutSec),
     promptPreview: prompt.slice(0, 60),
   };
+  // 同步注册到 runningBatches（早于一切 await），彻底消除 pending -> running 交接瞬间的并发计数空窗
   runningBatches.set(batchId, batchRec);
 
-  log("INFO", `提交 Flow 任务 [${flowModel}] (x${safeVariants})`, {
-    batchId,
-    model: flowModel,
-    clientModel: clientModel || "(默认)",
-    variants: safeVariants,
-    reqAspect: requestedAspectRaw || "(自动按参考图)",
-    refDims: refDims || "无参考图",
-    mappedAspect: finalAspect || "auto",
-    quality: finalQuality,
-    uploadTimeoutSec,
-    imageTimeoutSec,
-    promptLen: prompt.length,
-  });
-
   try {
+    await ensureFlowSignedInAndProject(batchId);
+
+    log("INFO", `提交 Flow 任务 [${flowModel}] (x${safeVariants})`, {
+      batchId,
+      model: flowModel,
+      clientModel: clientModel || "(默认)",
+      variants: safeVariants,
+      reqAspect: requestedAspectRaw || "(自动按参考图)",
+      refDims: refDims || "无参考图",
+      mappedAspect: finalAspect || "auto",
+      quality: finalQuality,
+      uploadTimeoutSec,
+      imageTimeoutSec,
+      promptLen: prompt.length,
+    });
+
     const queued = await callFlowApi("generate", {
       project: config.flowProjectName || "FlowBridgeNB3",
       scenes: [scene],
@@ -1055,6 +1119,8 @@ async function executeFlowBatch({
       if (!job) throw new Error(`任务 ${jobId} 丢失`);
       if (job.progress) {
         batchRec.progress = parseFlowProgress(job.progress, safeVariants, startMs, uploadTimeoutSec, imageTimeoutSec);
+      } else if (job.status === "queued" && res?.pacing) {
+        batchRec.progress = parsePacingProgress(res.pacing, safeVariants, startMs, imageTimeoutSec);
       }
       // 一旦有新图片下载落盘，不等整批完成，立刻读取并回传给修图软件
       if (Array.isArray(job.files) && job.files.length > deliveredFiles.size) {
@@ -1370,6 +1436,10 @@ function generateViaFlow({
         existing.slots.push({ count: granted, resolve, reject });
         existing.totalImages += granted;
         log("INFO", `同图并发已自动合并为 x${existing.totalImages} 并行生成`, { batchKey, flowModel, slots: existing.slots.length });
+        // 已攒满 4 张并发上限时立刻取消剩余等待定时器、0ms 提前发车！
+        if (existing.totalImages >= MAX_FLOW_CONCURRENCY && typeof existing.launch === "function") {
+          existing.launch("full");
+        }
       });
     }
   }
@@ -1411,12 +1481,22 @@ function generateViaFlow({
       slots: [{ count: allowedFirst, resolve, reject }],
       totalImages: allowedFirst,
       timer: null,
+      launched: false,
+      launch: null,
     };
     pendingBatches.set(batchKey, batch);
 
-    const windowMs = Math.max(200, Math.min(5000, Number(config.coalesceWindowMs ?? 1400)));
-    batch.timer = setTimeout(async () => {
+    const launchBatch = async (reason = "window") => {
+      if (batch.launched) return;
+      batch.launched = true;
+      if (batch.timer) {
+        clearTimeout(batch.timer);
+        batch.timer = null;
+      }
       pendingBatches.delete(batchKey);
+      if (reason === "full") {
+        log("INFO", `并发已凑满 x${batch.totalImages}，提前 0ms 发车`, { batchKey, flowModel, slots: batch.slots.length });
+      }
       if (batch.slots.length > 1) {
         concurrencyStats.mergedBatches += 1;
       }
@@ -1501,7 +1581,16 @@ function generateViaFlow({
           }
         }
       }
-    }, windowMs);
+    };
+    batch.launch = launchBatch;
+
+    if (batch.totalImages >= MAX_FLOW_CONCURRENCY) {
+      // 单请求已直接满载 4 张，无需白等合并窗口，直接发车
+      queueMicrotask(() => void launchBatch("full"));
+    } else {
+      const windowMs = Math.max(200, Math.min(5000, Number(config.coalesceWindowMs ?? 1400)));
+      batch.timer = setTimeout(() => void launchBatch("window"), windowMs);
+    }
   });
 }
 
@@ -1622,11 +1711,7 @@ async function handleOpenAiImagesEdit(req, res, rawBuf, contentType) {
   const savedRefs = [];
   for (const f of files) {
     if (f.field === "mask" || savedRefs.length >= 3) continue;
-    const hash = createHash("sha256").update(f.data).digest("hex").slice(0, 16);
-    const meta = inspectImageBuffer(f.data);
-    const filePath = join(REF_DIR, `edit-${hash}${meta.ext}`);
-    if (!existsSync(filePath)) writeFileSync(filePath, f.data);
-    savedRefs.push({ filePath, hash, ...meta });
+    savedRefs.push(await saveRefImageBuffer(f.data, f.contentType, "edit"));
   }
   const requestedAspectRaw = String(fields.size || fields.aspect_ratio || "").trim();
   const requestedSizeRaw = String(fields.quality || fields.image_size || "").trim();
@@ -1867,6 +1952,7 @@ const server = createServer(async (req, res) => {
         quality: config.defaultDownloadQuality,
         uploadTimeoutSeconds: config.uploadTimeoutSeconds,
         waitTimeoutSeconds: config.waitTimeoutSeconds,
+        optimizeLargeRefImages: config.optimizeLargeRefImages,
         maxOutputStorageGb: config.maxOutputStorageGb,
         theme: config.theme,
       });
