@@ -1763,7 +1763,7 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const PAGE_VERSION = "1.3.8";
+    const PAGE_VERSION = "1.3.9";
     let currentTab = "setup";
     let dirtySetup = false;
     let dirtySettings = false;
@@ -2387,7 +2387,9 @@
         alertBar.style.display = "none";
       }
 
-      // 1. 计算 Flow 就绪状态
+      // 1. 计算 Flow 就绪状态（精确区分：后台异常 / 未打开浏览器 / 未登录 / 未清理协议 / 未打开项目 / 已就绪）
+      const browserOpen = fl.browserOpen === true;
+      const hasLocalCred = Boolean(s.localAuth?.hasCredential);
       let flowDotClass = "dot";
       let flowTitle = "待检测";
       let flowDesc = "点击「打开 Flow 登录（推荐）」启动独立浏览器";
@@ -2396,6 +2398,12 @@
         flowDotClass = "dot err";
         flowTitle = "后台未就绪";
         flowDesc = "请点击上方「重启后台服务」恢复";
+      } else if (!browserOpen) {
+        flowDotClass = "dot warn";
+        flowTitle = "浏览器未打开";
+        flowDesc = hasLocalCred
+          ? "本机已有登录凭证，点「打开 Flow 登录（推荐）」自动免登唤醒"
+          : "请点「打开 Flow 登录（推荐）」启动独立浏览器";
       } else if (fl.error) {
         flowDotClass = "dot warn";
         flowTitle = "待连接浏览器";
@@ -2419,12 +2427,18 @@
         flowReady = true;
       }
 
-      // 2. 计算 Gemini 网页版就绪状态（绝不偷开 Gemini 页面，仅凭标签页或共享 Google 登录态判定）
+      // 2. 计算 Gemini 网页版就绪状态（绝不偷开 Gemini 页面，仅凭实时存活浏览器与标签页/共享登录态判定）
       let geminiDotClass = "dot warn";
       let geminiTitle = "待登录 Google";
       let geminiDesc = "登录 Flow 后共享登录，生图自动调出";
       let geminiReady = false;
-      if (fl.geminiSignedIn) {
+      if (!browserOpen) {
+        geminiDotClass = "dot warn";
+        geminiTitle = "浏览器未打开";
+        geminiDesc = hasLocalCred
+          ? "本机已有登录凭证，按下生图会自动拉起浏览器并调出 Gemini"
+          : "请先在「配置」页启动独立浏览器完成 Google 登录";
+      } else if (fl.geminiSignedIn) {
         geminiDotClass = "dot ok";
         geminiTitle = "已就绪 · 页面已开";
         geminiDesc = "gemini.google.com 已在独立浏览器就绪";
@@ -2492,7 +2506,7 @@
       setStepState(
         "stepGemini",
         geminiReady ? "done" : "warn",
-        geminiReady ? (fl.geminiSignedIn ? "已就绪 · 页面已打开" : "已就绪 · 共享登录（按需调出）") : "待登录 Google 账号",
+        geminiReady ? (fl.geminiSignedIn ? "已就绪 · 页面已打开" : "已就绪 · 共享登录（按需调出）") : (!browserOpen ? "浏览器未打开" : "待登录 Google 账号"),
         2,
       );
       const tierDetected = acc.tier && acc.tier !== "unknown";
@@ -2517,6 +2531,9 @@
         } else {
           topStatus.textContent = "出图中" + pctTag + " (" + (lp.elapsedSec ?? conc.elapsedSec) + "s)";
         }
+      } else if (!browserOpen) {
+        topDot.className = "dot warn";
+        topStatus.textContent = "未打开浏览器";
       } else if (isGeminiMode) {
         if (geminiReady) {
           topDot.className = "dot ok";
@@ -2526,7 +2543,7 @@
           topStatus.textContent = "待完成登录";
         }
       } else {
-        // Google Flow 精细状态拆分：待完成登录 / 未清理 Flow 协议 / 待打开项目 / 已就绪
+        // Google Flow 精细状态拆分：未打开浏览器 / 待完成登录 / 未清理 Flow 协议 / 待打开项目 / 已就绪
         if (flowReady) {
           topDot.className = "dot ok";
           topStatus.textContent = "Flow 已就绪 · 待命中";
@@ -3023,13 +3040,29 @@
     });
 
     let fastPollActive = false;
-    async function pollLoop() {
-      await refreshState(false);
-      setTimeout(pollLoop, fastPollActive ? 1400 : 2500);
+    let pollTimer = null;
+    let refreshRunning = false;
+    async function safeRefresh(probe = false) {
+      if (refreshRunning) return;
+      refreshRunning = true;
+      try {
+        await refreshState(probe);
+      } finally {
+        refreshRunning = false;
+      }
     }
+    async function pollLoop() {
+      await safeRefresh(false);
+      pollTimer = setTimeout(pollLoop, fastPollActive ? 1400 : 3000);
+    }
+    // 窗口重新聚焦或切回前台时 0ms 强制刷新状态（例如刚关掉独立浏览器切回窗口立刻变「未打开浏览器」）
+    window.addEventListener("focus", () => { void safeRefresh(true); });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") void safeRefresh(true);
+    });
 
     applyThemeUI(currentThemeMode);
-    refreshState(true).finally(() => setTimeout(pollLoop, 1800));
+    safeRefresh(true).finally(() => { pollTimer = setTimeout(pollLoop, 2500); });
   </script>
 </body>
 </html>

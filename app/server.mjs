@@ -55,7 +55,7 @@ import {
 } from "./gemini-web.mjs";
 import { optimizeLargeRefImage } from "./ref-optimizer.mjs";
 
-const APP_VERSION = "1.3.8";
+const APP_VERSION = "1.3.9";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
@@ -165,6 +165,7 @@ function clampAspectForModel(aspectRatio, flowModel) {
 
 let recentLogs = [];
 let lastFlowProbe = { checkedAt: 0, flow: {} };
+let lastDialogScan = { checkedAt: 0, dialogs: [] };
 let accountState = loadAccountState();
 let accountDetectInFlight = null;
 let lastAccountDetectAttempt = 0;
@@ -1009,18 +1010,49 @@ async function refreshGeminiUsage(manual = false) {
 }
 
 async function probeFlowQuick(force = false) {
-  if (!force && Date.now() - lastFlowProbe.checkedAt < 8000) return lastFlowProbe.flow;
+  if (!force && Date.now() - lastFlowProbe.checkedAt < 2500) return lastFlowProbe.flow;
   if (!(await isFlowMcpAlive())) {
-    lastFlowProbe = { checkedAt: Date.now(), flow: {} };
-    return {};
+    lastFlowProbe = { checkedAt: Date.now(), flow: { browserOpen: false } };
+    return lastFlowProbe.flow;
   }
   if (!(await isCdpAlive())) {
-    lastFlowProbe = { checkedAt: Date.now(), flow: { signedIn: false, inProject: false, url: "" } };
+    lastDialogScan = { checkedAt: 0, dialogs: [] };
+    lastFlowProbe = {
+      checkedAt: Date.now(),
+      flow: {
+        browserOpen: false,
+        signedIn: false,
+        inProject: false,
+        url: "",
+        pendingDialogs: [],
+        geminiTabOpen: false,
+        geminiSignedIn: false,
+        geminiSharedLogin: false,
+      },
+    };
     return lastFlowProbe.flow;
   }
   try {
-    const list = await (await fetch(`${CDP_BASE}/json/list`, { signal: AbortSignal.timeout(2000) })).json();
+    const list = await (await fetch(`${CDP_BASE}/json/list`, { signal: AbortSignal.timeout(1500) })).json();
     const pages = Array.isArray(list) ? list.filter((t) => t.type === "page") : [];
+    // 若浏览器进程仅残留在系统后台但所有可见标签页已关闭，也判定为未打开浏览器
+    if (pages.length === 0) {
+      lastDialogScan = { checkedAt: 0, dialogs: [] };
+      lastFlowProbe = {
+        checkedAt: Date.now(),
+        flow: {
+          browserOpen: false,
+          signedIn: false,
+          inProject: false,
+          url: "",
+          pendingDialogs: [],
+          geminiTabOpen: false,
+          geminiSignedIn: false,
+          geminiSharedLogin: false,
+        },
+      };
+      return lastFlowProbe.flow;
+    }
     const page = pages.find((t) => /flow\.google\.com|labs\.google/i.test(t.url || ""));
     const geminiPage = pages.find((t) => /gemini\.google\.com/i.test(t.url || ""));
     const url = page?.url || "";
@@ -1031,14 +1063,24 @@ async function probeFlowQuick(force = false) {
     const geminiTabOpen = Boolean(geminiPage);
     const geminiSignedIn = geminiTabOpen && !/accounts\.google\.com/i.test(geminiPage.url || "");
     const geminiSharedLogin = !geminiTabOpen && signedIn;
-    let pendingDialogs = [];
-    if (signedIn && getInFlightImageCount() === 0) {
+
+    // 协议弹窗 DOM 扫描单独 10s 节流，绝不拖慢每 2.5s 的浏览器开关实时感知
+    let pendingDialogs = lastDialogScan.dialogs || [];
+    const needDialogScan = force || Date.now() - lastDialogScan.checkedAt >= 10_000;
+    if (!signedIn) {
+      pendingDialogs = [];
+      lastDialogScan = { checkedAt: 0, dialogs: [] };
+    } else if (needDialogScan && getInFlightImageCount() === 0) {
       const scan = await inspectFlowDialogsViaCdp(CDP_PORT);
-      if (scan.checked) pendingDialogs = scan.dialogs || [];
+      if (scan.checked) {
+        pendingDialogs = scan.dialogs || [];
+        lastDialogScan = { checkedAt: Date.now(), dialogs: pendingDialogs };
+      }
     }
     lastFlowProbe = {
       checkedAt: Date.now(),
       flow: {
+        browserOpen: true,
         signedIn,
         inProject,
         url,
@@ -1058,7 +1100,21 @@ async function probeFlowQuick(force = false) {
 
     return lastFlowProbe.flow;
   } catch (err) {
-    lastFlowProbe = { checkedAt: Date.now(), flow: { error: err instanceof Error ? err.message : String(err) } };
+    lastDialogScan = { checkedAt: 0, dialogs: [] };
+    lastFlowProbe = {
+      checkedAt: Date.now(),
+      flow: {
+        browserOpen: false,
+        signedIn: false,
+        inProject: false,
+        url: "",
+        pendingDialogs: [],
+        geminiTabOpen: false,
+        geminiSignedIn: false,
+        geminiSharedLogin: false,
+        error: err instanceof Error ? err.message : String(err),
+      },
+    };
     return lastFlowProbe.flow;
   }
 }
