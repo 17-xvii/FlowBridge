@@ -22,6 +22,65 @@ export function getGeminiWebInFlightCount() {
   return geminiRunningCount;
 }
 
+/**
+ * 切回仅用 Flow 模式时，安全关闭独立浏览器里多余的 gemini.google.com 标签页，
+ * 保证平时只用 Flow 时只保留 Flow 那一个页面（前提是浏览器至少还有其他非 Gemini 页面，绝不关掉整个浏览器）。
+ */
+export async function closeGeminiTabsViaCdp(cdpPort = 9333) {
+  if (geminiRunningCount > 0) return { closed: 0 };
+  const cdpBase = `http://127.0.0.1:${cdpPort}`;
+  try {
+    const [verRes, listRes] = await Promise.all([
+      fetch(`${cdpBase}/json/version`, { signal: AbortSignal.timeout(1500) }),
+      fetch(`${cdpBase}/json/list`, { signal: AbortSignal.timeout(1500) }),
+    ]);
+    if (!verRes.ok || !listRes.ok) return { closed: 0 };
+    const ver = await verRes.json();
+    const list = await listRes.json();
+    const pages = (Array.isArray(list) ? list : []).filter((t) => t.type === "page");
+    const geminiPages = pages.filter((t) => /gemini\.google\.com/i.test(t.url || ""));
+    const otherPages = pages.filter((t) => !/gemini\.google\.com/i.test(t.url || ""));
+    if (!geminiPages.length || !otherPages.length || !ver.webSocketDebuggerUrl) {
+      return { closed: 0 };
+    }
+    const ws = new WebSocket(ver.webSocketDebuggerUrl);
+    await new Promise((ok, fail) => {
+      ws.onopen = ok;
+      ws.onerror = fail;
+    });
+    let id = 1;
+    const send = (method, params = {}) =>
+      new Promise((ok, fail) => {
+        const myId = id++;
+        const fn = (ev) => {
+          const d = JSON.parse(ev.data);
+          if (d.id === myId) {
+            ws.removeEventListener("message", fn);
+            d.error ? fail(new Error(d.error.message)) : ok(d.result);
+          }
+        };
+        ws.addEventListener("message", fn);
+        ws.send(JSON.stringify({ id: myId, method, params }));
+      });
+    let closed = 0;
+    try {
+      for (const tab of geminiPages) {
+        await send("Target.closeTarget", { targetId: tab.id }).catch(() => {});
+        closed++;
+      }
+      const flowTab = otherPages.find((t) => /flow\.google\.com|labs\.google/i.test(t.url || "")) || otherPages[0];
+      if (flowTab?.id) {
+        await send("Target.activateTarget", { targetId: flowTab.id }).catch(() => {});
+      }
+    } finally {
+      try { ws.close(); } catch {}
+    }
+    return { closed };
+  } catch {
+    return { closed: 0 };
+  }
+}
+
 export function loadGeminiUsageState() {
   try {
     if (existsSync(GEMINI_USAGE_CACHE_PATH)) {
@@ -280,15 +339,16 @@ async function runGeminiWebSingle({
     const ctx = browser.contexts()[0];
     if (!ctx) throw new Error("独立浏览器未打开有效上下文，请先打开独立 Flow 浏览器登录 Google 账号。");
 
-    // 复用已有的 gemini.google.com 标签页，或新建一个专属标签页（绝不干扰 Google Flow 标签页！）
+    // 复用已有的 gemini.google.com 标签页，或按需新建专属标签页（复用 Flow 同一份 Google 登录态，无需重新登录）
     page = ctx.pages().find((p) => /gemini\.google\.com/i.test(p.url()));
     if (!page) {
       page = await ctx.newPage();
       createdOwnPage = true;
     }
+    await page.bringToFront().catch(() => {});
 
     const mappedAspect = mapAspectToGeminiWeb(aspectRatio);
-    onLog("INFO", "使用 Gemini 网页版通道生图", { aspect: mappedAspect, refCount: refFiles.length, promptLen: prompt.length });
+    onLog("INFO", "已按需调出 Gemini 网页版通道生图", { aspect: mappedAspect, refCount: refFiles.length, promptLen: prompt.length });
 
     await page.goto("https://gemini.google.com/image?hl=en", { waitUntil: "domcontentloaded", timeout: 45_000 });
     await page.waitForTimeout(2200);
@@ -296,6 +356,24 @@ async function runGeminiWebSingle({
     if (/accounts\.google\.com/i.test(page.url())) {
       throw new Error("独立浏览器尚未登录 Google 账号，请先在「配置」页点击「打开 Flow 浏览器 / 去登录」完成登录。");
     }
+
+    // 若首次打开 Gemini 弹出简单引导/协议确认窗，尝试安全点击确认（严格排除退出/删除/升级）
+    await page.evaluate(() => {
+      const safeRe = /^(i\s+agree|agree|accept|continue|got\s+it|ok|use\s+gemini|我同意|同意|继续|知道了|确定)$/i;
+      const forbidRe = /(sign\s*out|log\s*out|delete|remove|upgrade|cancel|退出|删除|升级|取消)/i;
+      for (const dlg of document.querySelectorAll('[role="dialog"], [role="alertdialog"], mat-dialog-container')) {
+        const st = getComputedStyle(dlg);
+        if (st.display === "none" || st.visibility === "hidden") continue;
+        for (const b of dlg.querySelectorAll('button, [role="button"]')) {
+          const txt = (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
+          if (txt && safeRe.test(txt) && !forbidRe.test(txt) && !b.disabled) {
+            b.click();
+            return true;
+          }
+        }
+      }
+      return false;
+    }).catch(() => false);
 
     // 等待输入框出现
     const editor = page.locator('div.ql-editor[role="textbox"], div[contenteditable="true"][role="textbox"]').first();

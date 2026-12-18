@@ -1060,7 +1060,7 @@
                   <strong id="setupFlowText">等待检测 Flow 状态...</strong>
                   <span class="section-desc" id="setupFlowSub">点击下方按钮打开独立干净浏览器完成 Google 登录</span>
                 </div>
-                <span class="section-desc" id="setupGeminiHint">登录一次 Google 即可同时用于 Flow 与 Gemini 网页版</span>
+                <span class="section-desc" id="setupGeminiHint">只用 Flow 时仅留 Flow 单页；切到 Gemini 生图时复用登录态自动调出网页</span>
               </div>
 
               <!-- 实时检测到未点掉的 Flow 协议弹窗时亮起 -->
@@ -1192,14 +1192,13 @@
             </div>
           </div>
 
-          <!-- 方案一：全局出图引擎切换条 + 目录快捷操作 -->
+          <!-- 手动二选一出图引擎切换条 + 目录快捷操作 -->
           <div class="engine-bar">
             <div class="engine-bar-left">
               <span class="engine-label">出图引擎</span>
               <div class="engine-seg" id="engineSeg" role="group" aria-label="出图引擎">
-                <button type="button" data-engine="flow_prefer" class="active">Flow 优先 · Gemini 兜底</button>
-                <button type="button" data-engine="flow_only">仅用 Flow</button>
-                <button type="button" data-engine="gemini_web_only">仅用 Gemini 网页版</button>
+                <button type="button" data-engine="flow_only" class="active">Google Flow（推荐）</button>
+                <button type="button" data-engine="gemini_web_only">Gemini 网页版</button>
               </div>
             </div>
             <div class="btn-row">
@@ -1556,18 +1555,32 @@
 
         <!-- ==================== 板块四：使用须知 ==================== -->
         <section class="tab-panel" id="tab-guide" role="tabpanel">
-          <!-- 一、双渠道免费额度与推荐用法 -->
+          <!-- 一、双渠道手动切换与 Flow 核心优势 -->
           <div class="section-card guide-hl-card">
             <div class="section-head">
               <div class="section-head-left">
-                <h2 class="section-title">双渠道免费额度与推荐用法</h2>
+                <h2 class="section-title">双渠道免费额度 · 为什么优先用 Flow</h2>
               </div>
-              <span class="tier-badge tier-pro">两套独立额度 · 均不扣视频积分</span>
+              <span class="tier-badge tier-pro">两套独立额度 · 手动切换 · 均不扣视频积分</span>
             </div>
             <div class="section-body">
               <p class="guide-text">
-                同一个 Google 账号，在 <span class="hl-key">Google Flow</span> 和 <span class="hl-key">Gemini 网页版</span> 各有一套<span class="hl-key">互不扣减的免费生图额度</span><span class="guide-note">（哪怕普通免费号，两边也各有免费次数）</span>。日常最省心的用法是在「运行」页选 <span class="hl-key">Flow 优先 · Gemini 兜底</span>：平时主力走 Flow，当天用满了会自动切到 Gemini 网页版接着出图。
+                同一个 Google 账号，在 <span class="hl-key">Google Flow</span> 和 <span class="hl-key">Gemini 网页版</span> 各有一套<span class="hl-key">互不扣减的免费额度池</span><span class="guide-note">（普通免费号两边也各有免费次数）</span>。日常<span class="hl-key">推荐优先使用 Google Flow</span>，当天真用完了再到「运行」页<span class="hl-key">手动切换到 Gemini 网页版兜底</span><span class="guide-note">（平时只用 Flow 绝不会弹出 Gemini 页面；切到 Gemini 并按下生图时，才会复用同一登录态自动调出 Gemini 网页）</span>。
               </p>
+              <ul class="guide-list" style="margin-top: 9px; margin-bottom: 10px;">
+                <li>
+                  <span class="hl-key">4 并发极速出图</span>：Flow 支持单批 <span class="hl-key">x4 并行生成 + 并行 2K 下载流式秒回</span>；Gemini 网页版仅支持 <span class="hl-warn">1 并发单张排队</span>。
+                </li>
+                <li>
+                  <span class="hl-key">全员原生无可见水印</span>：Flow 不论免费号还是会员出图都<span class="hl-safe">默认无可见水印</span>；Gemini 免费号自带星标水印，需 Pro 及以上才能手动关闭。
+                </li>
+                <li>
+                  <span class="hl-key">画质与模型明确可控</span>：Flow 可精确锁定 <span class="hl-key">1K / 2K</span>（Ultra 解锁 <span class="hl-key">4K / 8K</span>）并切换 3 款模型；Gemini 网页版仅 1K~2K 自适应，无法指定画质。
+                </li>
+                <li>
+                  <span class="hl-key">独立日池不挤占日常对话</span>：Flow 走 <span class="hl-key">24 小时独立日池</span>；Gemini 网页版与手机/网页日常聊天共享 5 小时与每周滚动池。
+                </li>
+              </ul>
               <table class="guide-table">
                 <thead>
                   <tr>
@@ -1598,15 +1611,15 @@
                   </tr>
                   <tr>
                     <td>Gemini · 网页版</td>
-                    <td><span class="hl-key">5 小时滚动池 + 周上限</span> <span class="guide-note">(实时同步)</span></td>
+                    <td><span class="hl-key">5 小时滚动池 + 周上限</span> <span class="guide-note">(按需刷新)</span></td>
                     <td>全端共享同一滚动算力池</td>
                     <td>2K 自适应 · 1 并发 · Pro 可关水印</td>
                   </tr>
                 </tbody>
               </table>
               <div class="guide-sub-notes">
-                <div>补充：Ultra 另含 4K 200 张/日、8K 50 张/日；轻量模型（NB 2.1 / 2 Lite）算力消耗更低，官网会根据负载动态放宽每日上限。</div>
-                <div>统计区别：Flow 官网未开放剩余次数查询，左侧仅统计经由本软件成功生成的张数（你在浏览器里单独画的不计入）；Gemini 网页版直接同步官网真实百分比，手机、网页和本软件的消耗都会算在一起。</div>
+                <div>补充：大多数人每天 Flow 75 张 2K / 150 张 1K 已足够日常修图；Ultra 另含 4K 200 张/日、8K 50 张/日；轻量模型（NB 2.1 / 2 Lite）算力消耗更低，官网会动态放宽每日上限。</div>
+                <div>统计区别：Flow 官网未开放剩余次数查询，额度卡片仅统计经本软件成功生成的张数；切到 Gemini 网页版后，出图或点「刷新」才会同步官网全端真实百分比。</div>
               </div>
             </div>
           </div>
@@ -1687,7 +1700,7 @@
 
     <!-- 底部固定精简栏（已删除死守 0 积分；彻底退出带确认弹窗，隐藏托盘直接执行） -->
     <footer class="footerbar">
-      <span class="footer-summary" id="footerSummary">http://127.0.0.1:8788/ · Flow 优先 · NB3 · 2K 高清</span>
+      <span class="footer-summary" id="footerSummary">http://127.0.0.1:8788/ · Google Flow · NB3 · 2K 高清</span>
       <div class="btn-row">
         <button class="sm" id="btnHide">隐藏到托盘</button>
         <button class="sm danger" id="btnShutdown">彻底退出</button>
@@ -1870,11 +1883,10 @@
       });
     }
 
-    // ---------- 方案一：全局出图引擎切换 ----------
+    // ---------- 手动二选一出图引擎切换 ----------
     function engineShortLabel(mode) {
-      if (mode === "flow_only") return "仅用 Flow";
-      if (mode === "gemini_web_only") return "仅用 Gemini 网页版";
-      return "Flow 优先兜底";
+      if (mode === "gemini_web_only") return "Gemini 网页版";
+      return "Google Flow";
     }
     document.querySelectorAll("#engineSeg button").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -1974,23 +1986,19 @@
       document.getElementById("setupUnlockText").textContent = "已解锁：" + (spec.maxResolutionLabel || "2K");
       document.getElementById("runUnlockText").textContent = "已解锁：" + (spec.maxResolutionLabel || "2K");
 
-      // 根据当前选择的引擎模式，联动显隐对应额度框
-      const engineMode = s.config?.engineMode || "flow_prefer";
+      // 根据当前手动选择的引擎模式，只显示对应平台的独立额度池
+      const engineMode = s.config?.engineMode === "gemini_web_only" ? "gemini_web_only" : "flow_only";
       const gridEl = document.getElementById("dualQuotaGrid");
       const flowCard = document.getElementById("flowQuotaCard");
       const geminiCard = document.getElementById("geminiQuotaCard");
-      if (engineMode === "flow_only") {
-        flowCard.style.display = "";
-        geminiCard.style.display = "none";
-        gridEl.classList.add("single-col");
-      } else if (engineMode === "gemini_web_only") {
+      if (engineMode === "gemini_web_only") {
         flowCard.style.display = "none";
         geminiCard.style.display = "";
         gridEl.classList.add("single-col");
       } else {
         flowCard.style.display = "";
-        geminiCard.style.display = "";
-        gridEl.classList.remove("single-col");
+        geminiCard.style.display = "none";
+        gridEl.classList.add("single-col");
       }
 
       // 设置页画质权限与额度随账号档位和当前模型实时同步
@@ -2177,7 +2185,7 @@
       const conc = s.concurrency || { activeImages: 0, maxConcurrency: 4, mergedBatches: 0, clampedCount: 0, elapsedSec: 0 };
       const fl = s.flow || {};
       const acc = s.account || { tier: "unknown", spec: { badge: "WAIT", maxResolutionLabel: "待检测" } };
-      const engineMode = cfg.engineMode || "flow_prefer";
+      const engineMode = cfg.engineMode === "gemini_web_only" ? "gemini_web_only" : "flow_only";
 
       if (cfg.theme && cfg.theme !== currentThemeMode) applyThemeUI(cfg.theme);
 

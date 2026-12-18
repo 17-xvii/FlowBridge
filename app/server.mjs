@@ -46,6 +46,7 @@ import {
   getOutputStorageStats,
 } from "./storage-manager.mjs";
 import {
+  closeGeminiTabsViaCdp,
   fetchGeminiWebUsageViaCdp,
   generateViaGeminiWeb,
   getGeminiWebInFlightCount,
@@ -54,7 +55,7 @@ import {
 } from "./gemini-web.mjs";
 import { optimizeLargeRefImage } from "./ref-optimizer.mjs";
 
-const APP_VERSION = "1.3.4";
+const APP_VERSION = "1.3.5";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
@@ -923,14 +924,11 @@ async function probeFlowQuick(force = false) {
     }
     lastFlowProbe = { checkedAt: Date.now(), flow: { signedIn, inProject, url, pendingDialogs } };
 
-    // 首次登录进项目（且页面无阻挡协议弹窗、缓存超 30 分钟）且队列空闲时，后台自动静默读取一次账号会员档位与 Gemini 实时用量
+    // 首次登录进项目（且页面无阻挡协议弹窗、缓存超 30 分钟）且队列空闲时，后台仅静默读取 Flow 账号会员档位
+    // 严格遵守：不使用 Gemini 时绝不在后台调出或访问任何 Gemini 网页
     const stale = !accountState.detectedAt || Date.now() - Date.parse(accountState.detectedAt) > 30 * 60_000;
     if (signedIn && inProject && pendingDialogs.length === 0 && (accountState.tier === "unknown" || stale) && getInFlightImageCount() === 0) {
       refreshAccountTier(false).catch(() => {});
-    }
-    const gStale = !geminiUsageState.checkedAt || Date.now() - Date.parse(geminiUsageState.checkedAt) > 30 * 60_000;
-    if (signedIn && gStale && getInFlightImageCount() === 0) {
-      refreshGeminiUsage(false).catch(() => {});
     }
 
     return lastFlowProbe.flow;
@@ -1199,17 +1197,6 @@ async function executeFlowBatch({
   }
 }
 
-function shouldFallbackToGeminiWeb(err) {
-  if (err instanceof BridgeHttpError) return false;
-  const msg = String(err instanceof Error ? err.message : err || "");
-  // 上传超时、页面元素超时、提示词校验失败、安全策略拒画、未登录等，不误降级成 Gemini 1 并发
-  if (/尚未登录|未登录|policy grounds|需要手动确认的协议弹窗|did not finish processing the upload|未能将提示词写入|locator\./i.test(msg)) {
-    return false;
-  }
-  // 仅当明确命中 Flow 额度/限流耗尽时，才自动切换至 Gemini 网页版兜底
-  return /limit|quota|daily|exhaust|too many|rate.?limit|达到上限|限额|额度已满/i.test(msg);
-}
-
 async function executeGeminiWebBatch({
   prompt,
   refFiles = [],
@@ -1219,9 +1206,12 @@ async function executeGeminiWebBatch({
   requestedAspectRaw = "",
   requestedSizeRaw = "",
   variants = 1,
-  isFallback = false,
 }) {
   cleanupOldRefs(false);
+  // 若独立浏览器尚未打开，自动先拉起（与 Flow 共享登录态）
+  if (!(await isCdpAlive())) {
+    await bringFlowBrowserToFront();
+  }
   // Gemini 网页版仅支持 1 并发，任何大于 1 的并发请求统一自动压为 1 张
   const rawVariants = Math.max(1, Number(variants || 1));
   if (rawVariants > 1) {
@@ -1248,7 +1238,7 @@ async function executeGeminiWebBatch({
   runningBatches.set(gBatchId, {
     id: gBatchId,
     jobId: null,
-    engine: isFallback ? "Gemini 网页版（兜底）" : "Gemini 网页版",
+    engine: "Gemini 网页版",
     startedAt: gStartMs,
     variants: 1,
     model: "Gemini 网页版",
@@ -1258,7 +1248,7 @@ async function executeGeminiWebBatch({
       stage: "generating",
       stageLabel: "Gemini 网页版生图中",
       percent: 35,
-      detail: `单张串行处理中 · 超时上限 ${gTimeoutSec}s`,
+      detail: `已自动调出 Gemini 网页 · 单张串行处理中（上限 ${gTimeoutSec}s）`,
       elapsedSec: 0,
       timeoutSec: gTimeoutSec,
       items: [{ index: 1, percent: 35, status: "running" }],
@@ -1287,7 +1277,7 @@ async function executeGeminiWebBatch({
       completed: true,
       completedAt: Date.now(),
       batchId: gBatchId,
-      engine: isFallback ? "Gemini 网页版（兜底）" : "Gemini 网页版",
+      engine: "Gemini 网页版",
       model: "Gemini 网页版",
       variants: results.length,
       stage: "done",
@@ -1311,7 +1301,7 @@ async function executeGeminiWebBatch({
   const outDims = results.map((i) => `${i.width || "?"}×${i.height || "?"}`).join(", ");
   lastSizeTrace = {
     time: new Date().toLocaleTimeString("zh-CN", { hour12: false }),
-    engine: isFallback ? "Gemini 网页版（Flow 兜底）" : "Gemini 网页版",
+    engine: "Gemini 网页版",
     clientModel: clientModel || "(未指定)",
     flowModel: "Gemini 网页版",
     requestedAspectRaw: requestedAspectRaw || "默认规格",
@@ -1321,27 +1311,27 @@ async function executeGeminiWebBatch({
     aspectDowngradedNote,
     qualityRequested: "auto",
     qualityApplied: "auto",
-    qualityDowngradedNote: isFallback ? "Google Flow 触发限额或异常，已自动切换 Gemini 网页版完成兜底出图" : "",
+    qualityDowngradedNote: "",
     outputDimensions: outDims,
     variants: results.length,
   };
 
   log("INFO", `Gemini 网页版出图成功 (x${results.length})`, {
-    fallback: isFallback,
     mappedAspect,
     outputs: results.map((i) => ({ file: basename(i.filePath), size: `${i.width}x${i.height}` })),
   });
 
-  // 出图后异步同步官方 /usage 实时百分比
-  refreshGeminiUsage(false).catch(() => {});
+  // 仅当前处于 Gemini 网页版模式时，出图后顺手同步一次官方 /usage 百分比（用完立刻关闭临时 /usage 页）
+  if (config.engineMode === "gemini_web_only") {
+    refreshGeminiUsage(false).catch(() => {});
+  }
   return results;
 }
 
 /**
- * 通用智能并发调度器（支持方案一三模式引擎切换：Flow 优先兜底 / 仅 Flow / 仅 Gemini 网页版）：
- * 1. 单次请求带 n>=5 / candidateCount>=5 -> 自动压成 4 张
- * 2. 短窗口（默认 1.4s）内同图+同提示词+同模型并发 2~4 张 -> 自动合并为 1 次 Flow x2/x3/x4 提速
- * 3. 同批或全局活跃并发 >= 5 张（开启 enforceMaxConcurrency 时）-> 自动压至 4 张，超出拦截并给清晰中文提示
+ * 通用智能并发调度器（纯手动二选一：Google Flow / Gemini 网页版）：
+ * - Google Flow：默认主力渠道，支持 4 并发合并、满载提前发车、并行 2K 下载与逐张流式秒回，绝不触碰 Gemini 页面
+ * - Gemini 网页版：仅在用户手动切换并按下生图时，复用同一登录态自动调出 Gemini 网页生图（自动压至 1 并发）
  */
 function generateViaFlow({
   prompt,
@@ -1394,7 +1384,6 @@ function generateViaFlow({
       requestedAspectRaw,
       requestedSizeRaw,
       variants: reqCount,
-      isFallback: false,
     });
   }
 
@@ -1522,42 +1511,19 @@ function generateViaFlow({
       };
 
       try {
-        let imgs;
-        try {
-          imgs = await executeFlowBatch({
-            prompt: batch.prompt,
-            refFiles: batch.refFiles,
-            refMeta: batch.refMeta,
-            aspectRatio: batch.aspectRatio,
-            downloadQuality: batch.downloadQuality,
-            flowModel: batch.flowModel,
-            clientModel: batch.clientModel,
-            requestedAspectRaw: batch.requestedAspectRaw,
-            requestedSizeRaw: batch.requestedSizeRaw,
-            variants: batch.totalImages,
-            onImageReady: dispatchReadyImage,
-          });
-        } catch (flowErr) {
-          if (streamedCount === 0 && config.engineMode === "flow_prefer" && shouldFallbackToGeminiWeb(flowErr)) {
-            log("WARN", "Google Flow 触发限额，自动切换至 Gemini 网页版兜底出图...", {
-              reason: flowErr instanceof Error ? flowErr.message : String(flowErr),
-            });
-            imgs = await executeGeminiWebBatch({
-              prompt: batch.prompt,
-              refFiles: batch.refFiles,
-              refMeta: batch.refMeta,
-              aspectRatio: batch.aspectRatio,
-              clientModel: batch.clientModel,
-              requestedAspectRaw: batch.requestedAspectRaw,
-              requestedSizeRaw: batch.requestedSizeRaw,
-              variants: batch.totalImages,
-              isFallback: true,
-            });
-            for (const gImg of imgs) dispatchReadyImage(gImg);
-          } else {
-            throw flowErr;
-          }
-        }
+        const imgs = await executeFlowBatch({
+          prompt: batch.prompt,
+          refFiles: batch.refFiles,
+          refMeta: batch.refMeta,
+          aspectRatio: batch.aspectRatio,
+          downloadQuality: batch.downloadQuality,
+          flowModel: batch.flowModel,
+          clientModel: batch.clientModel,
+          requestedAspectRaw: batch.requestedAspectRaw,
+          requestedSizeRaw: batch.requestedSizeRaw,
+          variants: batch.totalImages,
+          onImageReady: dispatchReadyImage,
+        });
         // 收尾：若还有尚未 resolve 的 slot（例如单请求要求多张但实际只成功出部分图，或部分并发卡片失败）
         for (const slot of batch.slots) {
           if (slot.resolved) continue;
@@ -1969,11 +1935,18 @@ const server = createServer(async (req, res) => {
       const body = JSON.parse((await readBody(req, 16 * 1024)).toString("utf8") || "{}");
       config = saveConfig({ engineMode: body.engineMode });
       const labels = {
-        flow_prefer: "Flow 优先（撞限自动切 Gemini 网页版兜底）",
-        flow_only: "仅用 Google Flow",
-        gemini_web_only: "仅用 Gemini 网页版",
+        flow_only: "Google Flow（主力 4 并发）",
+        gemini_web_only: "Gemini 网页版（手动兜底 · 生图时自动调出网页）",
       };
-      log("INFO", `已切换生图引擎：${labels[config.engineMode] || config.engineMode}`);
+      // 切回 Google Flow 时，自动清理独立浏览器中多余的 Gemini 标签页，确保只保留 Flow 单页
+      if (config.engineMode === "flow_only") {
+        closeGeminiTabsViaCdp(CDP_PORT)
+          .then((r) => {
+            if (r?.closed > 0) log("INFO", `已切回 Google Flow，顺手关闭 ${r.closed} 个多余 Gemini 标签页（仅保留 Flow 页面）`);
+          })
+          .catch(() => {});
+      }
+      log("INFO", `已手动切换出图引擎：${labels[config.engineMode] || config.engineMode}`);
       return sendJson(res, 200, { ok: true, engineMode: config.engineMode });
     }
 
