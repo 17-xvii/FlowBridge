@@ -55,7 +55,7 @@ import {
 } from "./gemini-web.mjs";
 import { optimizeLargeRefImage } from "./ref-optimizer.mjs";
 
-const APP_VERSION = "1.3.6";
+const APP_VERSION = "1.3.7";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
@@ -432,6 +432,39 @@ function buildLiveProgressSnapshot() {
     return lastCompletedProgress;
   }
   return { active: false };
+}
+
+// 仅检查独立浏览器持久化配置目录与会话库文件是否存在（不读取/不解密 Cookie 内容），
+// 用于向用户直观展示：本机是否已存有 Flow 登录凭证（下次打开是否自动免登）
+function inspectLocalLoginProfile(flowState = {}) {
+  const profileDir = join(FLOW_HOME, "chrome-profile");
+  const hasProfileDir = existsSync(profileDir);
+  const candidates = [
+    join(profileDir, "Default", "Network", "Cookies"),
+    join(profileDir, "Default", "Cookies"),
+  ];
+  let cookiesBytes = 0;
+  let hasCookiesDb = false;
+  for (const p of candidates) {
+    if (existsSync(p)) {
+      hasCookiesDb = true;
+      try {
+        cookiesBytes = Math.max(cookiesBytes, statSync(p).size || 0);
+      } catch {
+        // ignore
+      }
+    }
+  }
+  const signedNow = Boolean(flowState?.signedIn || flowState?.geminiSignedIn);
+  const tierKnown = Boolean(accountState?.tier && accountState.tier !== "unknown");
+  // 空刚初始化的浏览器 Cookies 库约 20~36 KB；完成 Google 登录后通常 > 44 KB，或已有实时登录/档位记录
+  const hasCredential = signedNow || (hasCookiesDb && (tierKnown || cookiesBytes >= 44 * 1024));
+  return {
+    hasProfileDir,
+    hasCookiesDb,
+    hasCredential,
+    cookiesKb: Math.round(cookiesBytes / 1024),
+  };
 }
 
 function getInFlightImageCount() {
@@ -1911,6 +1944,7 @@ const server = createServer(async (req, res) => {
         config,
         flowMcpAlive,
         flow,
+        localAuth: inspectLocalLoginProfile(flow),
         account: accountState,
         usage: getTodayUsageSummary(accountState, config.customDailyLimit, config.defaultModel),
         geminiUsage: geminiUsageState,
@@ -2000,6 +2034,7 @@ const server = createServer(async (req, res) => {
         quality: config.defaultDownloadQuality,
         uploadTimeoutSeconds: config.uploadTimeoutSeconds,
         waitTimeoutSeconds: config.waitTimeoutSeconds,
+        lowQuotaAlertPercent: config.lowQuotaAlertPercent,
         optimizeLargeRefImages: config.optimizeLargeRefImages,
         maxOutputStorageGb: config.maxOutputStorageGb,
         theme: config.theme,

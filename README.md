@@ -38,7 +38,7 @@
 | :--- | :--- | :--- |
 | **普通免费账号 (Free)** | 1K 原生 / 2K 放大 | 1K 原生约 **20 张/日** · 2K 放大约 **200 次/日** |
 | **Google AI Plus / Pro** | 2K 原生 / 2K 放大 | 1K 原生约 **150 张/日** · 2K 原生约 **75 张/日** · 2K 放大约 **500 次/日** |
-| **Google AI Ultra** | 最高 **8K 超分全解锁** | 1K 原生约 **600 张/日** · 2K 原生约 **300 张/日** · 4K 约 **200 张/日** · 8K 约 **50 张/日** |
+| **Google AI Ultra** | 最高 **8K 放大全解锁** | 1K 原生约 **600 张/日** · 2K 原生约 **300 张/日** · 4K 放大约 **200 张/日** · 8K 放大约 **50 张/日** |
 
 ---
 
@@ -66,7 +66,7 @@ Google Flow (https://flow.google.com/?hl=en · Nano Banana 3 · 0 积分)
 
 > **无需安装 Node.js、Git 或任何开发环境**，仅需 Windows 10/11 以及已安装的 Chrome / Edge / Brave 浏览器。
 
-1. 前往本仓库 **[Releases](https://github.com/17-xvii/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.3.6-win-portable.zip`。
+1. 前往本仓库 **[Releases](https://github.com/17-xvii/FlowBridge/releases)** 下载最新的 `FlowBridge-v1.3.7-win-portable.zip`。
 2. 解压到**非 OneDrive 同步目录**（例如 `D:\FlowBridge`）。
 3. 双击运行 **`FlowBridge.exe`**：
    - 首次运行会自动弹出独立的深色中文控制面板，右下角托盘出现 `FB` 图标。

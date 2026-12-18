@@ -12,7 +12,7 @@ export const TIER_SPECS = {
     label: "待检测会员档位",
     badge: "WAIT",
     allowedQualities: ["original", "upscaled"],
-    maxResolutionLabel: "2K（待检测）",
+    maxResolutionLabel: "2K 原生 / 2K 放大（待检测）",
     quotas: { daily1k: 20, daily2k: 0, daily2kUpscale: 200, daily4k: 0, daily8k: 0 },
   },
   free: {
@@ -44,7 +44,7 @@ export const TIER_SPECS = {
     label: "Google AI Ultra",
     badge: "ULTRA",
     allowedQualities: ["original", "upscaled", "upscaled_4k", "upscaled_8k"],
-    maxResolutionLabel: "最高 8K 超分全解锁",
+    maxResolutionLabel: "最高 8K 放大全解锁",
     quotas: { daily1k: 600, daily2k: 300, daily2kUpscale: 500, daily4k: 200, daily8k: 50 },
   },
 };
@@ -387,19 +387,19 @@ export function getTodayUsageSummary(accountState = loadAccountState(), customDa
   const bars = [];
   if (spec.id === "free" || spec.id === "unknown") {
     const lim1k = customDailyLimit > 0 ? customDailyLimit : (isLightModel ? light1k : q.daily1k);
-    bars.push({ key: "1k", label: "1K 标准额度", used: entry.byTier["1k"] || 0, limit: lim1k, dynamic: isLightModel });
-    bars.push({ key: "2k", label: "2K 高清放大", used: entry.byTier["2k"] || 0, limit: q.daily2kUpscale, dynamic: isLightModel });
+    bars.push({ key: "1k", label: "1K 原生额度", used: entry.byTier["1k"] || 0, limit: lim1k, dynamic: isLightModel });
+    bars.push({ key: "2k", label: "2K 放大额度", used: entry.byTier["2k"] || 0, limit: q.daily2kUpscale, dynamic: isLightModel });
   } else if (spec.id === "ultra") {
     const lim2k = customDailyLimit > 0 ? customDailyLimit : (isLightModel ? light2k : q.daily2k);
-    bars.push({ key: "2k", label: "2K 高清额度", used: entry.byTier["2k"] || 0, limit: lim2k, dynamic: isLightModel });
-    bars.push({ key: "1k", label: "1K 标准额度", used: entry.byTier["1k"] || 0, limit: isLightModel ? light1k : q.daily1k, dynamic: isLightModel });
-    bars.push({ key: "4k", label: "4K 超分额度", used: entry.byTier["4k"] || 0, limit: q.daily4k, dynamic: false });
-    bars.push({ key: "8k", label: "8K 超分额度", used: entry.byTier["8k"] || 0, limit: q.daily8k, dynamic: false });
+    bars.push({ key: "2k", label: "2K 原生额度", used: entry.byTier["2k"] || 0, limit: lim2k, dynamic: isLightModel });
+    bars.push({ key: "1k", label: "1K 原生额度", used: entry.byTier["1k"] || 0, limit: isLightModel ? light1k : q.daily1k, dynamic: isLightModel });
+    bars.push({ key: "4k", label: "4K 放大额度", used: entry.byTier["4k"] || 0, limit: q.daily4k, dynamic: false });
+    bars.push({ key: "8k", label: "8K 放大额度", used: entry.byTier["8k"] || 0, limit: q.daily8k, dynamic: false });
   } else {
     // Pro / Plus
     const lim2k = customDailyLimit > 0 ? customDailyLimit : (isLightModel ? light2k : q.daily2k);
-    bars.push({ key: "2k", label: "2K 高清额度", used: entry.byTier["2k"] || 0, limit: lim2k, dynamic: isLightModel });
-    bars.push({ key: "1k", label: "1K 标准额度", used: entry.byTier["1k"] || 0, limit: isLightModel ? light1k : q.daily1k, dynamic: isLightModel });
+    bars.push({ key: "2k", label: "2K 原生额度", used: entry.byTier["2k"] || 0, limit: lim2k, dynamic: isLightModel });
+    bars.push({ key: "1k", label: "1K 原生额度", used: entry.byTier["1k"] || 0, limit: isLightModel ? light1k : q.daily1k, dynamic: isLightModel });
   }
 
   return {

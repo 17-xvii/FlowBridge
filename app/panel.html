@@ -1091,10 +1091,9 @@
 
               <div class="btn-row">
                 <button class="primary" id="btnOpenFlow">打开 Flow 登录（推荐）</button>
+                <button class="primary" id="btnNewProject">自动新建 Flow 项目</button>
                 <button id="btnOpenGemini">打开 Gemini 登录</button>
                 <button id="btnCheckDialogs">检查并清理 Flow 协议</button>
-                <button id="btnNewProject">自动新建 Flow 项目</button>
-                <button id="btnDetectAccountSetup">检测账号档位</button>
                 <button id="btnRefreshSetup">刷新状态</button>
               </div>
               <div class="section-desc" id="dialogGuardHint" style="margin-top: 8px;">
@@ -1190,7 +1189,7 @@
             </div>
             <div class="ov-tile">
               <div class="ov-top"><span id="ovSpecTitle">模型与画质</span><span id="ovSpecTag">无可见水印</span></div>
-              <div class="ov-val"><span class="dot ok" id="ovSpecDot"></span><span id="gwModeText">NB3 · 2K 高清</span></div>
+              <div class="ov-val"><span class="dot ok" id="ovSpecDot"></span><span id="gwModeText">NB3 · 2K 原生</span></div>
               <div class="ov-sub" id="browserText">自动识别浏览器...</div>
             </div>
             <div class="ov-tile">
@@ -1251,15 +1250,22 @@
             </div>
           </div>
 
-          <!-- 共享账户与会员识别栏（置于双额度框上方，使两个额度框地位完全等价） -->
+          <!-- 共享账户、本机凭证与会员识别栏 -->
           <div class="account-strip">
             <div class="account-strip-left">
               <span class="engine-label">当前账号</span>
               <span class="tier-badge tier-unknown" id="runTierBadge">待检测</span>
+              <span class="tier-badge tier-free" id="localAuthBadge">检测本机凭证中...</span>
               <span class="section-desc" id="runUnlockText">画质权限自动匹配</span>
-              <span class="tier-badge tier-free" id="geminiWmBadge" style="display: none;">无可见水印</span>
+              <span class="tier-badge tier-free" id="geminiWmBadge" style="display: none;">Pro 可关水印</span>
             </div>
             <button class="sm" id="btnDetectAccountRun">识别会员</button>
+          </div>
+
+          <!-- Flow 剩余额度低于设定阈值时的常驻醒目预警横幅 -->
+          <div class="notice-bar err" id="lowQuotaBanner" style="display: none; margin-top: 0; margin-bottom: 11px;">
+            <span id="lowQuotaText">Flow 今日剩余额度偏低，建议切换 1K 原生、轻量模型或手动切 Gemini 网页版兜底。</span>
+            <button class="sm primary" id="btnQuickSwitchGemini" style="flex-shrink: 0;">切到 Gemini 网页版</button>
           </div>
 
           <!-- 双渠道等价额度框（切单引擎时仅显示对应平台） -->
@@ -1480,10 +1486,10 @@
                 <div class="field">
                   <label id="qualityFieldLabel">Flow 默认下载画质（随账号会员权限自动解锁）</label>
                   <select id="cfgQuality">
-                    <option value="upscaled" id="opt2k">2K 高清（推荐）</option>
-                    <option value="original" id="opt1k">1K 原图极速</option>
-                    <option value="upscaled_4k" id="opt4k">4K 超分（需 Ultra 解锁）</option>
-                    <option value="upscaled_8k" id="opt8k">8K 超分（需 Ultra 解锁）</option>
+                    <option value="upscaled" id="opt2k">2K 原生 / 2K 放大（推荐）</option>
+                    <option value="original" id="opt1k">1K 原生</option>
+                    <option value="upscaled_4k" id="opt4k">4K 放大（需 Ultra 解锁）</option>
+                    <option value="upscaled_8k" id="opt8k">8K 放大（需 Ultra 解锁）</option>
                   </select>
                 </div>
                 <div class="field">
@@ -1509,12 +1515,16 @@
                   <label>自定义 Flow 每日主额度上限（0 = 按会员档位自动套用）</label>
                   <input type="number" id="cfgDailyLimit" min="0" max="5000" placeholder="0 = 自动" />
                 </div>
+                <div class="field">
+                  <label>Flow 剩余额度低于此百分比时显示警告（% · 默认 10，填 0 关闭）</label>
+                  <input type="number" id="cfgLowQuotaPct" min="0" max="50" placeholder="默认 10" />
+                </div>
               </div>
 
               <div class="setting-row" style="padding: 11px 0; margin-top: 11px; border-top: 1px solid var(--border);">
                 <div class="setting-info">
-                  <div class="setting-name">超大参考图自动高清轻量化（加速首次上传）</div>
-                  <div class="setting-hint">超过 3 MB 且不含透明通道的 PNG 自动保持原分辨率转 94% 高清 JPG，大幅缩短传图耗时；含透明像素自动保留原 PNG</div>
+                  <div class="setting-name">超大参考图自动轻量化（加速首次上传）</div>
+                  <div class="setting-hint">超过 3 MB 且不含透明通道的 PNG 自动保持原分辨率转 94% 质量 JPG，大幅缩短传图耗时；含透明像素自动保留原 PNG</div>
                 </div>
                 <div class="setting-ctrl" style="min-width: auto;">
                   <label class="toggle">
@@ -1526,8 +1536,8 @@
 
               <div class="setting-row" style="padding: 11px 0 0; border-bottom: none;">
                 <div class="setting-info">
-                  <div class="setting-name">超过 4 并发自动压至 4 张（全接入软件通用）</div>
-                  <div class="setting-hint">开启后当软件同时涌入 5 张及以上并发时，自动压回 4 张并拦截多余请求</div>
+                  <div class="setting-name">并发超限自动压限（Flow 超过 4 压至 4 · Gemini 超过 1 压至 1）</div>
+                  <div class="setting-hint">开启后超出平台上限的并发自动拦截压限；关闭后超出请求将进入后台队列分批排队（等待时间较长，可能触发修图软件超时）</div>
                 </div>
                 <div class="setting-ctrl" style="min-width: auto;">
                   <label class="toggle">
@@ -1615,7 +1625,7 @@
                     <td>Flow · Ultra</td>
                     <td><span class="hl-key">600 张/日</span> (1K) · <span class="hl-key">300 张/日</span> (2K)</td>
                     <td>约 <span class="hl-key">1000+ 张/日</span> <span class="guide-note">(动态池)</span></td>
-                    <td>8K 超分 · 4 并发 · 无水印</td>
+                    <td>8K 放大 · 4 并发 · 无水印</td>
                   </tr>
                   <tr>
                     <td>Gemini · 网页版</td>
@@ -1708,7 +1718,7 @@
 
     <!-- 底部固定精简栏（已删除死守 0 积分；彻底退出带确认弹窗，隐藏托盘直接执行） -->
     <footer class="footerbar">
-      <span class="footer-summary" id="footerSummary">http://127.0.0.1:8788/ · Google Flow · NB3 · 2K 高清</span>
+      <span class="footer-summary" id="footerSummary">http://127.0.0.1:8788/ · Google Flow · NB3 · 2K 原生</span>
       <div class="btn-row">
         <button class="sm" id="btnHide">隐藏到托盘</button>
         <button class="sm danger" id="btnShutdown">彻底退出</button>
@@ -1731,7 +1741,7 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const PAGE_VERSION = "1.3.6";
+    const PAGE_VERSION = "1.3.7";
     let currentTab = "setup";
     let dirtySetup = false;
     let dirtySettings = false;
@@ -1912,12 +1922,14 @@
     });
 
     // ---------- 渲染 ----------
-    function qualityLabel(q) {
-      if (q === "original") return "1K 原图";
-      if (q === "upscaled_4k") return "4K 超分";
-      if (q === "upscaled_8k") return "8K 超分";
+    function qualityLabel(q, tier) {
+      if (q === "original") return "1K 原生";
+      if (q === "upscaled_4k") return "4K 放大";
+      if (q === "upscaled_8k") return "8K 放大";
       if (q === "auto") return "1K~2K 自适应";
-      return "2K 高清";
+      if (tier === "free") return "2K 放大";
+      if (tier === "plus" || tier === "pro" || tier === "ultra") return "2K 原生";
+      return "2K 原生 / 2K 放大";
     }
 
     function renderLogs() {
@@ -1957,26 +1969,26 @@
         opt2k.textContent = "2K 放大（Free 200 次/日）";
         opt1k.textContent = isLight ? "1K 原生（Free 约 100 张/日）" : "1K 原生（Free 20 张/日）";
       } else if (isUltra) {
-        opt2k.textContent = isLight ? "2K 原生高清（Ultra 约 600 张/日）" : "2K 原生高清（Ultra 300 张/日）";
-        opt1k.textContent = isLight ? "1K 原生极速（Ultra 约 1000 张/日）" : "1K 原生极速（Ultra 600 张/日）";
+        opt2k.textContent = isLight ? "2K 原生（Ultra 约 600 张/日）" : "2K 原生（Ultra 300 张/日）";
+        opt1k.textContent = isLight ? "1K 原生（Ultra 约 1000 张/日）" : "1K 原生（Ultra 600 张/日）";
       } else if (acc?.tier === "pro" || acc?.tier === "plus") {
         opt2k.textContent = isLight
-          ? "2K 原生高清（" + spec.badge + " 约 150 张/日）"
-          : "2K 原生高清（" + spec.badge + " 75 张/日）";
+          ? "2K 原生（" + spec.badge + " 约 150 张/日）"
+          : "2K 原生（" + spec.badge + " 75 张/日）";
         opt1k.textContent = isLight
-          ? "1K 原生极速（" + spec.badge + " 约 300 张/日）"
-          : "1K 原生极速（" + spec.badge + " 150 张/日）";
+          ? "1K 原生（" + spec.badge + " 约 300 张/日）"
+          : "1K 原生（" + spec.badge + " 150 张/日）";
       } else {
-        opt2k.textContent = "2K 高清（推荐）";
-        opt1k.textContent = "1K 原图极速";
+        opt2k.textContent = "2K 原生 / 2K 放大（推荐）";
+        opt1k.textContent = "1K 原生";
       }
       opt4k.disabled = !isUltra;
       opt8k.disabled = !isUltra;
-      opt4k.textContent = isUltra ? "4K 超分（Ultra 已解锁 · 200 张/日）" : "4K 超分（未解锁 · 需 Google AI Ultra）";
-      opt8k.textContent = isUltra ? "8K 超分（Ultra 已解锁 · 50 张/日）" : "8K 超分（未解锁 · 需 Google AI Ultra）";
+      opt4k.textContent = isUltra ? "4K 放大（Ultra 已解锁 · 200 张/日）" : "4K 放大（未解锁 · 需 Google AI Ultra）";
+      opt8k.textContent = isUltra ? "8K 放大（Ultra 已解锁 · 50 张/日）" : "8K 放大（未解锁 · 需 Google AI Ultra）";
       document.getElementById("qualityFieldLabel").textContent = isUltra
-        ? "Flow 默认下载画质（Ultra 已全解锁 1K / 2K / 4K / 8K）"
-        : "Flow 默认下载画质（" + spec.badge + " 自动锁至 2K，4K/8K 需 Ultra）";
+        ? "Flow 默认下载画质（Ultra 已解锁 1K 原生 / 2K 原生 / 4K 放大 / 8K 放大）"
+        : "Flow 默认下载画质（" + spec.badge + " 最高 2K，4K/8K 放大需 Ultra）";
     }
 
     function renderQuotasAndStorage(s) {
@@ -2059,16 +2071,89 @@
         gWkFill.style.width = "0%";
       }
       const wmBadge = document.getElementById("geminiWmBadge");
-      if (gu.watermarkOff === true) {
+      const effectiveTier = (acc.tier && acc.tier !== "unknown") ? acc.tier : String(gu.tier || "").toLowerCase();
+      if (engineMode !== "gemini_web_only") {
+        // 仅在切换到 Gemini 网页版时展示水印徽标
+        wmBadge.style.display = "none";
+      } else if (effectiveTier === "free") {
+        wmBadge.style.display = "inline-flex";
+        wmBadge.className = "tier-badge tier-unknown";
+        wmBadge.textContent = "有可见水印";
+      } else if (gu.watermarkOff === true) {
         wmBadge.style.display = "inline-flex";
         wmBadge.className = "tier-badge tier-plus";
-        wmBadge.textContent = "Gemini 无可见水印";
+        wmBadge.textContent = "无可见水印";
       } else if (gu.watermarkOff === false) {
         wmBadge.style.display = "inline-flex";
         wmBadge.className = "tier-badge tier-unknown";
-        wmBadge.textContent = "Gemini 可见水印已开";
+        wmBadge.textContent = "可见水印已开";
       } else {
-        wmBadge.style.display = "none";
+        wmBadge.style.display = "inline-flex";
+        wmBadge.className = "tier-badge tier-free";
+        wmBadge.textContent = "Pro 可关水印";
+      }
+
+      // 本机是否存在 Flow 登录凭证（决定下次打开是否免登）
+      const localAuth = s.localAuth || {};
+      const authBadge = document.getElementById("localAuthBadge");
+      if (localAuth.hasCredential) {
+        authBadge.className = "tier-badge tier-plus";
+        authBadge.textContent = "本机已有登录凭证 · 自动免登";
+        authBadge.title = "独立浏览器已持久化保存 Google 登录态，下次打开自动免登";
+      } else {
+        authBadge.className = "tier-badge tier-unknown";
+        authBadge.textContent = "暂无本机登录凭证 · 首次需登录";
+        authBadge.title = "请先在「配置」页点击「打开 Flow 登录（推荐）」完成一次登录";
+      }
+
+      // Google Flow 低额度醒目提醒（常驻横幅 + 当天首次跌破弹一次窗，可在设置中调整阈值）
+      const lowQuotaBanner = document.getElementById("lowQuotaBanner");
+      const lowThreshold = Number(s.config?.lowQuotaAlertPercent ?? 10);
+      if (engineMode === "flow_only" && lowThreshold > 0 && Array.isArray(usage.bars) && usage.bars.length > 0) {
+        const qKeyMap = { original: "1k", upscaled: "2k", upscaled_4k: "4k", upscaled_8k: "8k" };
+        const activeBarKey = qKeyMap[s.config?.defaultDownloadQuality || "upscaled"] || "2k";
+        const lowBars = usage.bars
+          .map((bar) => {
+            const lim = Math.max(1, Number(bar.limit || 1));
+            const used = Math.max(0, Number(bar.used || 0));
+            const remain = Math.max(0, lim - used);
+            const remainPct = Math.max(0, 100 - Math.min(100, Math.round((used / lim) * 100)));
+            return { ...bar, lim, used, remain, remainPct };
+          })
+          .filter((b) => (b.key === activeBarKey || b.used > 0) && b.remainPct <= lowThreshold);
+
+        if (lowBars.length > 0) {
+          const primary = lowBars.find((b) => b.key === activeBarKey) || lowBars[0];
+          const summary = lowBars.map((b) => b.label + "仅余 " + b.remainPct + "%（" + b.remain + "/" + b.lim + " 张）").join("；");
+          lowQuotaBanner.style.display = "flex";
+          document.getElementById("lowQuotaText").textContent =
+            "额度预警（≤" + lowThreshold + "%）：" + summary + "。建议切 1K 原生 / 轻量模型，或点击右侧切到 Gemini 网页版。";
+
+          const popKey = "fb_low_quota_pop_" + (usage.date || "today") + "_" + lowThreshold + "_" + primary.key;
+          if (!localStorage.getItem(popKey) && !modalResolve) {
+            localStorage.setItem(popKey, "1");
+            showDialog({
+              title: "Google Flow 剩余额度预警",
+              message:
+                "当前 " + primary.label + " 仅剩 " + primary.remainPct + "%（余 " + primary.remain + " / " + primary.lim + " 张），已低于你设定的 " + lowThreshold + "% 预警线。\n\n你可以继续切 1K 原生 / 轻量模型节省额度，或现在切换到 Gemini 网页版继续出图。",
+              okText: "切换到 Gemini 网页版",
+              cancelText: "继续用 Flow",
+            }).then((switchToGem) => {
+              if (switchToGem) {
+                api("/api/panel/engine", "POST", { engineMode: "gemini_web_only" })
+                  .then(() => {
+                    showToast("已切换至 Gemini 网页版");
+                    refreshState(false);
+                  })
+                  .catch(() => {});
+              }
+            });
+          }
+        } else {
+          lowQuotaBanner.style.display = "none";
+        }
+      } else {
+        lowQuotaBanner.style.display = "none";
       }
       document.getElementById("geminiTodayDist").textContent = "今日已出：" + (usage.geminiImages || 0) + " 张";
       document.getElementById("gSyncHint").textContent = gu.checkedAt
@@ -2173,7 +2258,7 @@
         '<div class="trace-row">' +
         '<div class="trace-cell"><small>实际通道与模型</small><span>' + escapeHtml((trace.engine || "Flow") + " · " + trace.flowModel) + "</span></div>" +
         '<div class="trace-cell"><small>请求尺寸 / 参考图实测</small><span>' + escapeHtml(trace.requestedAspectRaw + " / " + trace.refDimensions) + "</span></div>" +
-        '<div class="trace-cell"><small>输出规格 & 画质</small><span>' + escapeHtml(trace.mappedAspect + " · " + qualityLabel(trace.qualityApplied)) + "</span></div>" +
+        '<div class="trace-cell"><small>输出规格 & 画质</small><span>' + escapeHtml(trace.mappedAspect + " · " + qualityLabel(trace.qualityApplied, lastAccountCache?.tier)) + "</span></div>" +
         '<div class="trace-cell"><small>最终回传图像像素</small><span>' + escapeHtml(trace.outputDimensions) + "</span></div>" +
         "</div>" +
         (notes.length ? '<div class="notice-bar warn" style="margin-top:9px;"><span>自动适配提示：' + escapeHtml(notes.join("；")) + "</span></div>" : "");
@@ -2300,6 +2385,7 @@
 
       // 3. 运行页顶部 3 格按所选渠道动态切换，只展示当前渠道的状态
       const gu = s.geminiUsage || {};
+      const effectiveTier = (acc.tier && acc.tier !== "unknown") ? acc.tier : String(gu.tier || "").toLowerCase();
       const browserName = s.activeBrowser ? s.activeBrowser.name : "未检测到浏览器";
       if (isGeminiMode) {
         document.getElementById("ovChannelTitle").textContent = "Gemini 网页版就绪";
@@ -2309,7 +2395,14 @@
         document.getElementById("flowSub").textContent = geminiDesc;
 
         document.getElementById("ovSpecTitle").textContent = "画质与水印";
-        document.getElementById("ovSpecTag").textContent = gu.watermarkOff === true ? "无可见水印" : gu.watermarkOff === false ? "可见水印已开" : "Pro 可关水印";
+        document.getElementById("ovSpecTag").textContent =
+          effectiveTier === "free"
+            ? "有可见水印"
+            : gu.watermarkOff === true
+              ? "无可见水印"
+              : gu.watermarkOff === false
+                ? "可见水印已开"
+                : "Pro 可关水印";
         document.getElementById("ovSpecDot").className = "dot ok";
         document.getElementById("gwModeText").textContent = "1K~2K 自适应";
         document.getElementById("browserText").textContent = browserName + " · 端口 :" + ports.port;
@@ -2324,7 +2417,7 @@
         document.getElementById("ovSpecTag").textContent = "原生无水印";
         document.getElementById("ovSpecDot").className = "dot ok";
         document.getElementById("gwModeText").textContent =
-          (cfg.defaultModel || "Nano Banana 3").replace("Nano Banana ", "NB") + " · " + qualityLabel(cfg.defaultDownloadQuality);
+          (cfg.defaultModel || "Nano Banana 3").replace("Nano Banana ", "NB") + " · " + qualityLabel(cfg.defaultDownloadQuality, acc.tier);
         document.getElementById("browserText").textContent = browserName + " · 端口 :" + ports.port;
       }
 
@@ -2352,7 +2445,6 @@
       const topStatus = document.getElementById("topStatus");
       const lp = s.liveProgress || { active: false };
       fastPollActive = Boolean(conc.activeImages > 0 || (lp.active && !lp.completed));
-      const activeChannelReady = isGeminiMode ? geminiReady : flowReady;
       if (!s.flowMcpAlive) {
         topDot.className = "dot err";
         topStatus.textContent = "后台服务异常";
@@ -2368,12 +2460,32 @@
         } else {
           topStatus.textContent = "出图中" + pctTag + " (" + (lp.elapsedSec ?? conc.elapsedSec) + "s)";
         }
-      } else if (activeChannelReady) {
-        topDot.className = "dot ok";
-        topStatus.textContent = (isGeminiMode ? "Gemini" : "Flow") + " 已就绪 · 待命中";
+      } else if (isGeminiMode) {
+        if (geminiReady) {
+          topDot.className = "dot ok";
+          topStatus.textContent = "Gemini 已就绪 · 待命中";
+        } else {
+          topDot.className = "dot warn";
+          topStatus.textContent = "待完成登录";
+        }
       } else {
-        topDot.className = "dot warn";
-        topStatus.textContent = "待完成登录";
+        // Google Flow 精细状态拆分：待完成登录 / 未清理 Flow 协议 / 待打开项目 / 已就绪
+        if (flowReady) {
+          topDot.className = "dot ok";
+          topStatus.textContent = "Flow 已就绪 · 待命中";
+        } else if (!fl.signedIn || /\/about\b/i.test(fl.url || "")) {
+          topDot.className = "dot warn";
+          topStatus.textContent = "待完成登录";
+        } else if (hasBlockingDialog) {
+          topDot.className = "dot warn";
+          topStatus.textContent = "未清理 Flow 协议";
+        } else if (!fl.inProject) {
+          topDot.className = "dot warn";
+          topStatus.textContent = "待打开项目";
+        } else {
+          topDot.className = "dot warn";
+          topStatus.textContent = "待连接浏览器";
+        }
       }
 
       // 底栏摘要（已删除“死守 0 积分”）
@@ -2381,7 +2493,7 @@
         "http://" + cfg.host + ":" + ports.port + "/ · " +
         engineShortLabel(engineMode) + " · " +
         (cfg.defaultModel || "Nano Banana 3") + " · " +
-        qualityLabel(cfg.defaultDownloadQuality);
+        qualityLabel(cfg.defaultDownloadQuality, acc.tier);
 
       renderLiveProgress(lp, cfg);
       renderQuotasAndStorage(s);
@@ -2421,6 +2533,7 @@
         document.getElementById("cfgPauseMax").value = cfg.pauseMaxSeconds ?? 15;
         document.getElementById("cfgCloseAction").value = cfg.closeAction === "exit" ? "exit" : "hide";
         document.getElementById("cfgDailyLimit").value = cfg.customDailyLimit ?? 0;
+        document.getElementById("cfgLowQuotaPct").value = cfg.lowQuotaAlertPercent ?? 10;
         document.getElementById("cfgCoalesceMs").value = cfg.coalesceWindowMs ?? 1400;
         document.getElementById("cfgUploadTimeoutSec").value = cfg.uploadTimeoutSeconds ?? 150;
         document.getElementById("cfgTimeoutSec").value = cfg.waitTimeoutSeconds ?? 360;
@@ -2450,7 +2563,7 @@
     for (const id of ["cfgBrowser", "cfgProjectName", "cfgApiKey", "cfgPort", "cfgMcpPort", "cfgCdpPort"]) {
       document.getElementById(id).addEventListener("change", () => { dirtySetup = true; });
     }
-    for (const id of ["cfgOutputDir", "cfgMaxStorageGb", "cfgModel", "cfgQuality", "cfgPauseMin", "cfgPauseMax", "cfgCloseAction", "cfgDailyLimit", "cfgCoalesceMs", "cfgUploadTimeoutSec", "cfgTimeoutSec", "cfgOptimizeRef", "cfgEnforce4", "cfgCloseBrowser"]) {
+    for (const id of ["cfgOutputDir", "cfgMaxStorageGb", "cfgModel", "cfgQuality", "cfgPauseMin", "cfgPauseMax", "cfgCloseAction", "cfgDailyLimit", "cfgLowQuotaPct", "cfgCoalesceMs", "cfgUploadTimeoutSec", "cfgTimeoutSec", "cfgOptimizeRef", "cfgEnforce4", "cfgCloseBrowser"]) {
       document.getElementById(id).addEventListener("change", () => {
         dirtySettings = true;
         document.getElementById("dirtyPill").classList.add("show");
@@ -2501,6 +2614,7 @@
           pauseMaxSeconds: Number(document.getElementById("cfgPauseMax").value),
           closeAction: document.getElementById("cfgCloseAction").value,
           customDailyLimit: Math.max(0, Number(document.getElementById("cfgDailyLimit").value) || 0),
+          lowQuotaAlertPercent: Math.max(0, Math.min(50, Math.round(Number(document.getElementById("cfgLowQuotaPct").value) || 0))),
           coalesceWindowMs: Number(document.getElementById("cfgCoalesceMs").value),
           uploadTimeoutSeconds: Math.max(30, Number(document.getElementById("cfgUploadTimeoutSec").value) || 150),
           waitTimeoutSeconds: Number(document.getElementById("cfgTimeoutSec").value),
@@ -2579,8 +2693,16 @@
         btn.textContent = orig;
       }
     }
-    document.getElementById("btnDetectAccountSetup").addEventListener("click", (e) => runDetectAccount(e.currentTarget));
     document.getElementById("btnDetectAccountRun").addEventListener("click", (e) => runDetectAccount(e.currentTarget));
+    document.getElementById("btnQuickSwitchGemini").addEventListener("click", async () => {
+      try {
+        await api("/api/panel/engine", "POST", { engineMode: "gemini_web_only" });
+        showToast("已切换至 Gemini 网页版");
+        refreshState(false);
+      } catch (e) {
+        showToast("切换失败: " + e.message);
+      }
+    });
 
     document.getElementById("btnRefreshGeminiUsage").addEventListener("click", async (e) => {
       const btn = e.currentTarget;
