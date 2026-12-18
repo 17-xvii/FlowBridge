@@ -478,7 +478,7 @@
     /* ========== 板块二：运行 ========== */
     .overview-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 10px;
       margin-bottom: 11px;
     }
@@ -1021,18 +1021,18 @@
         <!-- ==================== 板块一：配置（默认页） ==================== -->
         <section class="tab-panel active" id="tab-setup" role="tabpanel">
           <div class="step-strip">
-            <div class="step-item" id="stepSvc">
-              <div class="step-num" id="stepSvcNum">1</div>
+            <div class="step-item" id="stepFlow">
+              <div class="step-num" id="stepFlowNum">1</div>
               <div class="step-meta">
-                <div class="step-title">本地网关与内核</div>
-                <div class="step-sub" id="stepSvcSub">检测端口中...</div>
+                <div class="step-title">Flow 就绪</div>
+                <div class="step-sub" id="stepFlowSub">检测登录状态中...</div>
               </div>
             </div>
-            <div class="step-item" id="stepFlow">
-              <div class="step-num" id="stepFlowNum">2</div>
+            <div class="step-item" id="stepGemini">
+              <div class="step-num" id="stepGeminiNum">2</div>
               <div class="step-meta">
-                <div class="step-title">Flow 登录与协议确认</div>
-                <div class="step-sub" id="stepFlowSub">等待登录</div>
+                <div class="step-title">Gemini 网页版就绪</div>
+                <div class="step-sub" id="stepGeminiSub">登录 Google 后共享就绪</div>
               </div>
             </div>
             <div class="step-item" id="stepTier">
@@ -1044,11 +1044,17 @@
             </div>
           </div>
 
-          <!-- 浏览器驱动、协议清理与账号检测 -->
+          <!-- 后台内核异常兜底提示（平时正常完全隐藏） -->
+          <div class="notice-bar err" id="setupBackendAlert" style="display: none; margin-top: 0; margin-bottom: 11px;">
+            <span>后台浏览器驱动服务暂未就绪，请点击右侧按钮一键重启恢复。</span>
+            <button class="sm primary" id="btnRestartSetupErr">重启后台服务</button>
+          </div>
+
+          <!-- 浏览器登录、协议清理与账号检测 -->
           <div class="section-card">
             <div class="section-head">
               <div class="section-head-left">
-                <h2 class="section-title">浏览器驱动与账号检测</h2>
+                <h2 class="section-title">Google 账号登录与通道检测</h2>
                 <span class="tier-badge tier-unknown" id="setupTierBadge">待检测</span>
               </div>
               <span class="section-desc" id="setupUnlockText">登录 Flow 后自动识别会员权限</span>
@@ -1084,7 +1090,8 @@
               </div>
 
               <div class="btn-row">
-                <button class="primary" id="btnOpenFlow">打开 Flow 浏览器 / 去登录</button>
+                <button class="primary" id="btnOpenFlow">打开 Flow 登录（推荐）</button>
+                <button id="btnOpenGemini">打开 Gemini 登录</button>
                 <button id="btnCheckDialogs">检查并清理 Flow 协议</button>
                 <button id="btnNewProject">自动新建 Flow 项目</button>
                 <button id="btnDetectAccountSetup">检测账号档位</button>
@@ -1168,25 +1175,26 @@
 
         <!-- ==================== 板块二：运行 ==================== -->
         <section class="tab-panel" id="tab-run" role="tabpanel">
-          <!-- 顶部运行总览 4 格 -->
+          <!-- 后台驱动异常预警条（正常时完全隐藏，不占顶部版面） -->
+          <div class="notice-bar err" id="runBackendAlert" style="display: none; margin-top: 0; margin-bottom: 11px;">
+            <span>后台浏览器驱动服务暂未就绪，请点击右侧按钮一键重启恢复。</span>
+            <button class="sm primary" id="btnRestartRunErr">重启后台服务</button>
+          </div>
+
+          <!-- 顶部状态总览：按当前选择的渠道动态仅展示该渠道的状态 -->
           <div class="overview-grid">
             <div class="ov-tile">
-              <div class="ov-top"><span>本地 API 网关</span><span id="gwPortText">:8788</span></div>
-              <div class="ov-val"><span class="dot ok"></span>已就绪</div>
-              <div class="ov-sub" id="gwModeText">NB3 · 2K 高清</div>
-            </div>
-            <div class="ov-tile">
-              <div class="ov-top"><span>Flow MCP 内核</span><span id="mcpPortText">:8787</span></div>
-              <div class="ov-val"><span class="dot" id="mcpDot"></span><span id="mcpText">检测中</span></div>
-              <div class="ov-sub" id="browserText">自动识别浏览器...</div>
-            </div>
-            <div class="ov-tile">
-              <div class="ov-top"><span>Google Flow 状态</span><span id="cdpPortText">CDP</span></div>
+              <div class="ov-top"><span id="ovChannelTitle">Google Flow 就绪</span><span id="ovChannelTag">单页模式</span></div>
               <div class="ov-val"><span class="dot" id="flowDot"></span><span id="flowText">检测中</span></div>
               <div class="ov-sub" id="flowSub">等待检测...</div>
             </div>
             <div class="ov-tile">
-              <div class="ov-top"><span>并发通道</span><span id="concCapHint">上限 4</span></div>
+              <div class="ov-top"><span id="ovSpecTitle">模型与画质</span><span id="ovSpecTag">无可见水印</span></div>
+              <div class="ov-val"><span class="dot ok" id="ovSpecDot"></span><span id="gwModeText">NB3 · 2K 高清</span></div>
+              <div class="ov-sub" id="browserText">自动识别浏览器...</div>
+            </div>
+            <div class="ov-tile">
+              <div class="ov-top"><span id="ovConcTitle">Flow 并发通道</span><span id="concCapHint">上限 4</span></div>
               <div class="ov-val"><span class="dot ok" id="concDot"></span><span id="concMeter">0 / 4</span></div>
               <div class="ov-sub" id="concStats">已合并 0 批 · 已压限 0 张</div>
             </div>
@@ -1723,6 +1731,7 @@
   <div class="toast" id="toast"></div>
 
   <script>
+    const PAGE_VERSION = "1.3.6";
     let currentTab = "setup";
     let dirtySetup = false;
     let dirtySettings = false;
@@ -2189,38 +2198,40 @@
 
       if (cfg.theme && cfg.theme !== currentThemeMode) applyThemeUI(cfg.theme);
 
-      document.getElementById("verPill").textContent = "v" + (s.version || "1.3.0");
-      document.getElementById("gwPortText").textContent = ":" + ports.port;
-      document.getElementById("mcpPortText").textContent = ":" + ports.flowMcpPort;
-      document.getElementById("cdpPortText").textContent = "CDP :" + ports.cdpPort;
+      if (s.version && s.version !== PAGE_VERSION) {
+        // 检测到后台服务已升级到新版本，自动无感刷新面板 HTML 避免 WebView2 停留在旧版页面
+        window.location.reload();
+        return;
+      }
+
+      document.getElementById("verPill").textContent = "v" + (s.version || PAGE_VERSION);
       document.getElementById("urlVal").value = "http://" + cfg.host + ":" + ports.port + "/";
-      document.getElementById("gwModeText").textContent =
-        engineMode === "gemini_web_only"
-          ? "Gemini 网页版 · 1K~2K"
-          : (cfg.defaultModel || "Nano Banana 3").replace("Nano Banana ", "NB") + " · " + qualityLabel(cfg.defaultDownloadQuality);
       document.getElementById("dataDirHint").textContent = s.dataDir ? "目录：" + s.dataDir : "";
       document.getElementById("portRestartBanner").style.display = s.portsPendingRestart ? "flex" : "none";
+
+      // 后台驱动服务异常预警条（正常时隐藏，仅异常时出现）
+      const backendErr = !s.flowMcpAlive;
+      document.getElementById("setupBackendAlert").style.display = backendErr ? "flex" : "none";
+      document.getElementById("runBackendAlert").style.display = backendErr ? "flex" : "none";
 
       // 同步引擎切换条高亮
       document.querySelectorAll("#engineSeg button").forEach((b) => {
         b.classList.toggle("active", b.dataset.engine === engineMode);
       });
-      document.getElementById("concCapHint").textContent = engineMode === "gemini_web_only" ? "上限 1" : "上限 4";
+      const isGeminiMode = engineMode === "gemini_web_only";
+      document.getElementById("ovConcTitle").textContent = isGeminiMode ? "Gemini 并发通道" : "Flow 并发通道";
+      document.getElementById("concCapHint").textContent = isGeminiMode ? "上限 1" : "上限 4";
       document.getElementById("concMeter").textContent =
-        engineMode === "gemini_web_only" ? conc.activeImages + " / 1" : conc.activeImages + " / " + conc.maxConcurrency;
+        isGeminiMode ? conc.activeImages + " / 1" : conc.activeImages + " / " + conc.maxConcurrency;
       document.getElementById("concDot").className = conc.activeImages > 0 ? "dot warn" : "dot ok";
       document.getElementById("concStats").textContent =
-        engineMode === "gemini_web_only"
+        isGeminiMode
           ? "自动压为 1 并发 · 已压限 " + conc.clampedCount + " 张"
           : "已合并 " + conc.mergedBatches + " 批 · 已压限 " + conc.clampedCount + " 张";
 
       const runBadge = document.getElementById("runTabBadge");
-      runBadge.textContent = conc.activeImages + "/" + conc.maxConcurrency;
+      runBadge.textContent = conc.activeImages + "/" + (isGeminiMode ? 1 : conc.maxConcurrency);
       runBadge.classList.toggle("show", conc.activeImages > 0);
-
-      document.getElementById("mcpDot").className = s.flowMcpAlive ? "dot ok" : "dot warn";
-      document.getElementById("mcpText").textContent = s.flowMcpAlive ? "已就绪" : "未就绪";
-      document.getElementById("browserText").textContent = s.activeBrowser ? s.activeBrowser.name : "未检测到浏览器";
 
       const pendingDialogs = Array.isArray(fl.pendingDialogs) ? fl.pendingDialogs : [];
       const hasBlockingDialog = pendingDialogs.length > 0;
@@ -2234,14 +2245,15 @@
         alertBar.style.display = "none";
       }
 
+      // 1. 计算 Flow 就绪状态
       let flowDotClass = "dot";
       let flowTitle = "待检测";
-      let flowDesc = "点击按钮启动独立 Flow 浏览器";
+      let flowDesc = "点击「打开 Flow 登录（推荐）」启动独立浏览器";
       let flowReady = false;
       if (!s.flowMcpAlive) {
-        flowDotClass = "dot";
-        flowTitle = "内核未就绪";
-        flowDesc = "请点击重启后台服务";
+        flowDotClass = "dot err";
+        flowTitle = "后台未就绪";
+        flowDesc = "请点击上方「重启后台服务」恢复";
       } else if (fl.error) {
         flowDotClass = "dot warn";
         flowTitle = "待连接浏览器";
@@ -2249,7 +2261,7 @@
       } else if (!fl.signedIn || /\/about\b/i.test(fl.url || "")) {
         flowDotClass = "dot warn";
         flowTitle = "尚未登录 Google";
-        flowDesc = "请点「打开 Flow 浏览器 / 去登录」";
+        flowDesc = "请点「打开 Flow 登录（推荐）」";
       } else if (hasBlockingDialog) {
         flowDotClass = "dot warn";
         flowTitle = "有待确认协议弹窗";
@@ -2261,22 +2273,76 @@
       } else {
         flowDotClass = "dot ok";
         flowTitle = "已就绪 · 协议正常";
-        flowDesc = fl.url || "Flow 项目已打开";
+        flowDesc = "Flow 单页已打开 · 0 积分保护";
         flowReady = true;
       }
 
-      document.getElementById("flowDot").className = flowDotClass;
-      document.getElementById("flowText").textContent = flowTitle;
-      document.getElementById("flowSub").textContent = flowDesc;
+      // 2. 计算 Gemini 网页版就绪状态（绝不偷开 Gemini 页面，仅凭标签页或共享 Google 登录态判定）
+      let geminiDotClass = "dot warn";
+      let geminiTitle = "待登录 Google";
+      let geminiDesc = "登录 Flow 后共享登录，生图自动调出";
+      let geminiReady = false;
+      if (fl.geminiSignedIn) {
+        geminiDotClass = "dot ok";
+        geminiTitle = "已就绪 · 页面已开";
+        geminiDesc = "gemini.google.com 已在独立浏览器就绪";
+        geminiReady = true;
+      } else if (fl.geminiSharedLogin) {
+        geminiDotClass = "dot ok";
+        geminiTitle = "已就绪 · 共享登录";
+        geminiDesc = "复用 Flow 登录态，按下生图自动调出网页";
+        geminiReady = true;
+      } else if (fl.geminiTabOpen) {
+        geminiDotClass = "dot warn";
+        geminiTitle = "尚未登录 Google";
+        geminiDesc = "请在独立浏览器完成 Gemini 登录";
+      }
+
+      // 3. 运行页顶部 3 格按所选渠道动态切换，只展示当前渠道的状态
+      const gu = s.geminiUsage || {};
+      const browserName = s.activeBrowser ? s.activeBrowser.name : "未检测到浏览器";
+      if (isGeminiMode) {
+        document.getElementById("ovChannelTitle").textContent = "Gemini 网页版就绪";
+        document.getElementById("ovChannelTag").textContent = fl.geminiTabOpen ? "页面已开" : "按需调出";
+        document.getElementById("flowDot").className = geminiDotClass;
+        document.getElementById("flowText").textContent = geminiTitle;
+        document.getElementById("flowSub").textContent = geminiDesc;
+
+        document.getElementById("ovSpecTitle").textContent = "画质与水印";
+        document.getElementById("ovSpecTag").textContent = gu.watermarkOff === true ? "无可见水印" : gu.watermarkOff === false ? "可见水印已开" : "Pro 可关水印";
+        document.getElementById("ovSpecDot").className = "dot ok";
+        document.getElementById("gwModeText").textContent = "1K~2K 自适应";
+        document.getElementById("browserText").textContent = browserName + " · 端口 :" + ports.port;
+      } else {
+        document.getElementById("ovChannelTitle").textContent = "Google Flow 就绪";
+        document.getElementById("ovChannelTag").textContent = "仅留 Flow 单页";
+        document.getElementById("flowDot").className = flowDotClass;
+        document.getElementById("flowText").textContent = flowTitle;
+        document.getElementById("flowSub").textContent = flowDesc;
+
+        document.getElementById("ovSpecTitle").textContent = "模型与画质";
+        document.getElementById("ovSpecTag").textContent = "原生无水印";
+        document.getElementById("ovSpecDot").className = "dot ok";
+        document.getElementById("gwModeText").textContent =
+          (cfg.defaultModel || "Nano Banana 3").replace("Nano Banana ", "NB") + " · " + qualityLabel(cfg.defaultDownloadQuality);
+        document.getElementById("browserText").textContent = browserName + " · 端口 :" + ports.port;
+      }
+
+      // 4. 配置页就绪栏与信息条同步
       document.getElementById("setupFlowDot").className = flowDotClass;
       document.getElementById("setupFlowText").textContent = flowTitle;
       document.getElementById("setupFlowSub").textContent = flowDesc;
 
-      setStepState("stepSvc", s.flowMcpAlive ? "done" : "warn", s.flowMcpAlive ? "网关 :" + ports.port + " · 内核 :" + ports.flowMcpPort + " 正常" : "等待内核就绪", 1);
       setStepState(
         "stepFlow",
         flowReady ? "done" : "warn",
-        flowReady ? "已登录 · 无阻挡协议弹窗" : (hasBlockingDialog ? "发现 " + pendingDialogs.length + " 个未点协议弹窗" : flowTitle),
+        flowReady ? "已就绪 · 无阻挡协议弹窗" : (hasBlockingDialog ? "发现 " + pendingDialogs.length + " 个未点协议弹窗" : flowTitle),
+        1,
+      );
+      setStepState(
+        "stepGemini",
+        geminiReady ? "done" : "warn",
+        geminiReady ? (fl.geminiSignedIn ? "已就绪 · 页面已打开" : "已就绪 · 共享登录（按需调出）") : "待登录 Google 账号",
         2,
       );
       const tierDetected = acc.tier && acc.tier !== "unknown";
@@ -2286,7 +2352,11 @@
       const topStatus = document.getElementById("topStatus");
       const lp = s.liveProgress || { active: false };
       fastPollActive = Boolean(conc.activeImages > 0 || (lp.active && !lp.completed));
-      if (conc.activeImages > 0 || (lp.active && !lp.completed)) {
+      const activeChannelReady = isGeminiMode ? geminiReady : flowReady;
+      if (!s.flowMcpAlive) {
+        topDot.className = "dot err";
+        topStatus.textContent = "后台服务异常";
+      } else if (conc.activeImages > 0 || (lp.active && !lp.completed)) {
         topDot.className = "dot warn";
         const pctTag = typeof lp.percent === "number" ? " " + lp.percent + "%" : "";
         if (lp.stage === "pacing") {
@@ -2298,12 +2368,12 @@
         } else {
           topStatus.textContent = "出图中" + pctTag + " (" + (lp.elapsedSec ?? conc.elapsedSec) + "s)";
         }
-      } else if (flowReady) {
+      } else if (activeChannelReady) {
         topDot.className = "dot ok";
-        topStatus.textContent = "已就绪 · 待命中";
+        topStatus.textContent = (isGeminiMode ? "Gemini" : "Flow") + " 已就绪 · 待命中";
       } else {
         topDot.className = "dot warn";
-        topStatus.textContent = "待完成配置";
+        topStatus.textContent = "待完成登录";
       }
 
       // 底栏摘要（已删除“死守 0 积分”）
@@ -2561,6 +2631,16 @@
     }
     document.getElementById("btnOpenFlow").addEventListener("click", openFlowBrowser);
     document.getElementById("btnOpenFlowManual").addEventListener("click", openFlowBrowser);
+    document.getElementById("btnOpenGemini").addEventListener("click", async () => {
+      try {
+        showToast("正在独立浏览器中打开 Gemini 网页版...");
+        await api("/api/panel/open-gemini", "POST", {});
+        showToast("已打开 Gemini 网页版标签页");
+        setTimeout(() => refreshState(true), 1500);
+      } catch (e) {
+        showToast("打开 Gemini 失败: " + e.message);
+      }
+    });
 
     async function runCheckDialogs(btn) {
       const orig = btn.textContent;
@@ -2697,6 +2777,8 @@
     }
     document.getElementById("btnRestartBackend").addEventListener("click", restartBackend);
     document.getElementById("btnRestartForPort").addEventListener("click", restartBackend);
+    document.getElementById("btnRestartSetupErr").addEventListener("click", restartBackend);
+    document.getElementById("btnRestartRunErr").addEventListener("click", restartBackend);
 
     document.getElementById("btnOpenDataDir").addEventListener("click", async () => {
       try { await api("/api/panel/open-data", "POST", {}); } catch (e) { showToast("打开失败: " + e.message); }

@@ -55,7 +55,7 @@ import {
 } from "./gemini-web.mjs";
 import { optimizeLargeRefImage } from "./ref-optimizer.mjs";
 
-const APP_VERSION = "1.3.5";
+const APP_VERSION = "1.3.6";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
@@ -827,6 +827,71 @@ async function bringFlowBrowserToFront() {
   return { mode: "launched", browser: browser.name };
 }
 
+async function openGeminiWebBrowser() {
+  if (!(await isCdpAlive())) {
+    await bringFlowBrowserToFront();
+    for (let i = 0; i < 15; i++) {
+      if (await isCdpAlive()) break;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  }
+  if (!(await isCdpAlive())) {
+    throw new Error("未能连接到独立浏览器，请先确认已安装 Chrome / Edge / Brave 浏览器。");
+  }
+  const [verRes, listRes] = await Promise.all([
+    fetch(`${CDP_BASE}/json/version`, { signal: AbortSignal.timeout(3000) }),
+    fetch(`${CDP_BASE}/json/list`, { signal: AbortSignal.timeout(3000) }),
+  ]);
+  const ver = await verRes.json();
+  const list = await listRes.json();
+  const existing = (Array.isArray(list) ? list : []).find((t) => t.type === "page" && /gemini\.google\.com/i.test(t.url || ""));
+
+  const wsUrl = existing?.webSocketDebuggerUrl || ver?.webSocketDebuggerUrl;
+  if (!wsUrl) throw new Error("无法获取独立浏览器调试地址。");
+
+  const ws = new WebSocket(wsUrl);
+  await new Promise((ok, fail) => {
+    ws.onopen = ok;
+    ws.onerror = fail;
+  });
+  let id = 1;
+  const send = (method, params = {}) =>
+    new Promise((ok, fail) => {
+      const myId = id++;
+      const onMsg = (ev) => {
+        const d = JSON.parse(ev.data);
+        if (d.id === myId) {
+          ws.removeEventListener("message", onMsg);
+          d.error ? fail(new Error(d.error.message)) : ok(d.result);
+        }
+      };
+      ws.addEventListener("message", onMsg);
+      ws.send(JSON.stringify({ id: myId, method, params }));
+    });
+  try {
+    if (existing) {
+      const win = await send("Browser.getWindowForTarget", { targetId: existing.id }).catch(() => null);
+      if (win?.windowId != null) {
+        await send("Browser.setWindowBounds", { windowId: win.windowId, bounds: { windowState: "normal" } }).catch(() => {});
+      }
+      await send("Page.bringToFront").catch(() => {});
+      return { mode: "focused", url: existing.url };
+    }
+    const created = await send("Target.createTarget", { url: "https://gemini.google.com/image?hl=en" });
+    const targetId = created?.targetId;
+    if (targetId) {
+      const win = await send("Browser.getWindowForTarget", { targetId }).catch(() => null);
+      if (win?.windowId != null) {
+        await send("Browser.setWindowBounds", { windowId: win.windowId, bounds: { windowState: "normal" } }).catch(() => {});
+      }
+      await send("Target.activateTarget", { targetId }).catch(() => {});
+    }
+    return { mode: "created", url: "https://gemini.google.com/image?hl=en" };
+  } finally {
+    try { ws.close(); } catch {}
+  }
+}
+
 async function refreshAccountTier(manual = false) {
   if (accountDetectInFlight) return accountDetectInFlight;
   if (getInFlightImageCount() > 0 || runningBatches.size > 0 || pendingBatches.size > 0) {
@@ -912,17 +977,34 @@ async function probeFlowQuick(force = false) {
   }
   try {
     const list = await (await fetch(`${CDP_BASE}/json/list`, { signal: AbortSignal.timeout(2000) })).json();
-    const page = list.find((t) => t.type === "page" && /flow\.google\.com|labs\.google/i.test(t.url));
+    const pages = Array.isArray(list) ? list.filter((t) => t.type === "page") : [];
+    const page = pages.find((t) => /flow\.google\.com|labs\.google/i.test(t.url || ""));
+    const geminiPage = pages.find((t) => /gemini\.google\.com/i.test(t.url || ""));
     const url = page?.url || "";
     const isAbout = /\/about\b/i.test(url) || /accounts\.google\.com/i.test(url);
     const inProject = /\/project\//i.test(url);
     const signedIn = Boolean(page) && !isAbout;
+    // 只读检测独立浏览器中是否已有 Gemini 标签页（绝不主动新建或访问任何 Gemini 页面）
+    const geminiTabOpen = Boolean(geminiPage);
+    const geminiSignedIn = geminiTabOpen && !/accounts\.google\.com/i.test(geminiPage.url || "");
+    const geminiSharedLogin = !geminiTabOpen && signedIn;
     let pendingDialogs = [];
     if (signedIn && getInFlightImageCount() === 0) {
       const scan = await inspectFlowDialogsViaCdp(CDP_PORT);
       if (scan.checked) pendingDialogs = scan.dialogs || [];
     }
-    lastFlowProbe = { checkedAt: Date.now(), flow: { signedIn, inProject, url, pendingDialogs } };
+    lastFlowProbe = {
+      checkedAt: Date.now(),
+      flow: {
+        signedIn,
+        inProject,
+        url,
+        pendingDialogs,
+        geminiTabOpen,
+        geminiSignedIn,
+        geminiSharedLogin,
+      },
+    };
 
     // 首次登录进项目（且页面无阻挡协议弹窗、缓存超 30 分钟）且队列空闲时，后台仅静默读取 Flow 账号会员档位
     // 严格遵守：不使用 Gemini 时绝不在后台调出或访问任何 Gemini 网页
@@ -2052,6 +2134,13 @@ const server = createServer(async (req, res) => {
       const result = await bringFlowBrowserToFront();
       lastFlowProbe.checkedAt = 0;
       log("INFO", "已唤起独立 Flow 浏览器", result);
+      return sendJson(res, 200, { ok: true, ...result });
+    }
+
+    if (req.method === "POST" && pathname === "/api/panel/open-gemini") {
+      const result = await openGeminiWebBrowser();
+      lastFlowProbe.checkedAt = 0;
+      log("INFO", "已按用户指令打开独立浏览器 Gemini 网页版", result);
       return sendJson(res, 200, { ok: true, ...result });
     }
 
