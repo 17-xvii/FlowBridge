@@ -18,6 +18,7 @@ import {
   APP_ROOT,
   DATA_DIR,
   FLOW_HOME,
+  FLOW_KERNEL_TOKEN_FILE,
   FLOW_MCP_DIR,
   LOG_PATH,
   OUTPUT_ROOT,
@@ -55,12 +56,13 @@ import {
 } from "./gemini-web.mjs";
 import { optimizeLargeRefImage } from "./ref-optimizer.mjs";
 
-const APP_VERSION = "1.3.9";
+const APP_VERSION = "1.3.10";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 const PANEL_HTML_PATH = join(__dirname, "panel.html");
 const FAVICON_ICO_PATH = join(APP_ROOT, "tray", "app.ico");
-const TOKEN_FILE = join(FLOW_HOME, "token");
+// 使用 FlowBridge 专属内核凭证文件，彻底杜绝外部原版 flow-mcp 覆盖 ~/.flow-mcp/token 引发 401
+const TOKEN_FILE = process.env.FLOW_MCP_TOKEN_FILE || (process.env.FLOW_MCP_HOME ? join(FLOW_HOME, "token") : FLOW_KERNEL_TOKEN_FILE);
 const REF_DIR = join(FLOW_HOME, "bridge-refs");
 const SERVED_FILES = new Map();
 const MAX_FLOW_CONCURRENCY = 4;
@@ -770,7 +772,12 @@ async function isFlowMcpAlive() {
     const r = await fetch(`${FLOW_BASE}/api/health`, { signal: AbortSignal.timeout(1500) });
     if (!r.ok) return false;
     const data = await r.json();
-    return data?.name === "flow-mcp";
+    if (data?.name !== "flow-mcp") return false;
+    // 在常规运行模式下（非单测自定义 mock），校验必须是 FlowBridge 增强内核，绝不静默连错外部旧版
+    if (!process.env.FLOW_MCP_HOME && data?.flavor !== "flowbridge") {
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }

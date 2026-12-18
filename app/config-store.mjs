@@ -8,6 +8,7 @@ export const APP_ROOT = resolve(__dirname, "..");
 export const DATA_DIR = join(APP_ROOT, "data");
 export const CONFIG_PATH = join(DATA_DIR, "config.json");
 export const LOG_PATH = join(DATA_DIR, "bridge.log");
+export const FLOW_KERNEL_TOKEN_FILE = join(DATA_DIR, "flow-kernel.token");
 export const FLOW_MCP_DIR = join(APP_ROOT, "runtime", "flow-mcp");
 export const FLOW_HOME = process.env.FLOW_MCP_HOME || join(homedir(), ".flow-mcp");
 export const OUTPUT_ROOT = process.env.FLOW_MCP_OUTPUT || join(homedir(), "flow-mcp-out");
@@ -17,7 +18,8 @@ mkdirSync(DATA_DIR, { recursive: true });
 export const DEFAULT_CONFIG = {
   port: 8788,
   host: "127.0.0.1",
-  flowMcpPort: 8787,
+  flowMcpPort: 18787, // 专属隔离端口，彻底避开外部原版 flow-mcp 占用的 8787
+  flowMcpPortMigrated: true,
   cdpPort: 9333,
   apiKeyHint: "sk-flow-local", // 供面板显示和一键复制的本地密钥（本地网关对任意 Key 放行）
   flowProjectName: "FlowBridgeNB3",
@@ -48,9 +50,23 @@ export function loadConfig() {
     if (existsSync(CONFIG_PATH)) {
       const parsed = JSON.parse(readFileSync(CONFIG_PATH, "utf8"));
       const merged = { ...DEFAULT_CONFIG, ...parsed };
+      let needPersist = false;
       // 兼容旧版配置中的 flow_prefer，统一平滑迁移为手动默认 Google Flow
       if (merged.engineMode !== "gemini_web_only") {
         merged.engineMode = "flow_only";
+      }
+      // 一次性平滑迁移旧默认端口 8787 -> 18787，彻底避免与 Antigravity/Claude 原版 flow-mcp 冲突
+      if (!parsed.flowMcpPortMigrated && Number(merged.flowMcpPort) === 8787) {
+        merged.flowMcpPort = 18787;
+        merged.flowMcpPortMigrated = true;
+        needPersist = true;
+      }
+      if (needPersist) {
+        try {
+          writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2), "utf8");
+        } catch {
+          // ignore
+        }
       }
       return merged;
     }
@@ -63,7 +79,8 @@ export function loadConfig() {
 export function saveConfig(patch) {
   const merged = { ...loadConfig(), ...patch };
   merged.port = Math.max(1024, Math.min(65535, Number(merged.port) || 8788));
-  merged.flowMcpPort = Math.max(1024, Math.min(65535, Number(merged.flowMcpPort) || 8787));
+  merged.flowMcpPort = Math.max(1024, Math.min(65535, Number(merged.flowMcpPort) || 18787));
+  merged.flowMcpPortMigrated = true;
   merged.cdpPort = Math.max(1024, Math.min(65535, Number(merged.cdpPort) || 9333));
   merged.pauseMinSeconds = Math.max(1, Math.min(120, Number(merged.pauseMinSeconds) || 5));
   merged.pauseMaxSeconds = Math.max(merged.pauseMinSeconds, Math.min(180, Number(merged.pauseMaxSeconds) || 15));

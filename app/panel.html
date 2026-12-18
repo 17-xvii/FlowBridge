@@ -1297,8 +1297,8 @@
                   </div>
                 </div>
                 <div class="quota-meta-line">
-                  <span id="flowTodayDist">今日已出：0 张</span>
-                  <span id="flowSourceHint">本地计数 · 失败不计</span>
+                  <span id="flowTodayDist">近 24 小时已出：0 张</span>
+                  <span id="flowSourceHint">24 小时滚动统计 · 失败不计</span>
                 </div>
               </div>
             </div>
@@ -1326,7 +1326,7 @@
                   </div>
                 </div>
                 <div class="quota-meta-line">
-                  <span id="geminiTodayDist">今日已出：0 张</span>
+                  <span id="geminiTodayDist">近 24 小时已出：0 张</span>
                   <span id="gSyncHint">等待同步</span>
                 </div>
               </div>
@@ -1763,7 +1763,7 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const PAGE_VERSION = "1.3.9";
+    const PAGE_VERSION = "1.3.10";
     let currentTab = "setup";
     let dirtySetup = false;
     let dirtySettings = false;
@@ -2097,8 +2097,10 @@
           '<div class="q-track"><div class="' + fillClass + '" style="width:' + usedPct + '%"></div></div>';
         barsEl.appendChild(row);
       }
-      document.getElementById("flowTodayDist").textContent = "今日已出：" + (usage.totalImages || 0) + " 张";
-      document.getElementById("flowSourceHint").textContent = usage.isLightModel ? "本地计数 · 轻量高额度" : "本地计数 · 失败不计";
+      document.getElementById("flowTodayDist").textContent = "近 24 小时已出：" + (usage.totalImages || 0) + " 张";
+      document.getElementById("flowSourceHint").textContent = usage.nextRestoreLabel
+        ? "24h 滚动 · " + usage.nextRestoreLabel
+        : (usage.isLightModel ? "24h 滚动 · 轻量高额度" : "24h 滚动 · 失败不计");
 
       // Gemini 网页版额度进度条（与 Flow 卡片完全等价、100% 全汉化、无英文 Reset）
       const curPct = typeof gu.currentPercent === "number" ? gu.currentPercent : null;
@@ -2208,7 +2210,7 @@
       } else {
         lowQuotaBanner.style.display = "none";
       }
-      document.getElementById("geminiTodayDist").textContent = "今日已出：" + (usage.geminiImages || 0) + " 张";
+      document.getElementById("geminiTodayDist").textContent = "近 24 小时已出：" + (usage.geminiImages || 0) + " 张";
       document.getElementById("gSyncHint").textContent = gu.checkedAt
         ? "同步于 " + new Date(gu.checkedAt).toLocaleTimeString()
         : "官网实时同步";
@@ -2578,7 +2580,7 @@
         document.getElementById("cfgApiKey").value = cfg.apiKeyHint || "sk-flow-local";
         document.getElementById("cfgProjectName").value = cfg.flowProjectName || "FlowBridgeNB3";
         document.getElementById("cfgPort").value = cfg.port ?? 8788;
-        document.getElementById("cfgMcpPort").value = cfg.flowMcpPort ?? 8787;
+        document.getElementById("cfgMcpPort").value = cfg.flowMcpPort ?? 18787;
         document.getElementById("cfgCdpPort").value = cfg.cdpPort ?? 9333;
 
         const sel = document.getElementById("cfgBrowser");
@@ -3010,7 +3012,7 @@
     async function shutdownWithConfirm() {
       const ok = await showDialog({
         title: "确认彻底退出 FlowBridge？",
-        message: "彻底退出将立即关闭本地网关（8788）、Flow 内核（8787）与全部后台监听，正在接入的修图软件将无法继续生图。",
+        message: "彻底退出将立即关闭本地网关与内置驱动内核的全部后台监听，正在接入的修图软件将无法继续生图。",
         okText: "确认彻底退出",
         danger: true,
       });

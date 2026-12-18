@@ -303,7 +303,7 @@ namespace FlowBridgeTray
         private volatile bool exiting = false;
 
         private int bridgePort = 8788;
-        private int flowMcpPort = 8787;
+        private int flowMcpPort = 18787;
         private int cdpPort = 9333;
 
         public TrayAppContext(string root, string nodePath, bool silent)
@@ -443,7 +443,7 @@ namespace FlowBridgeTray
             autostartMenuItem = new ToolStripMenuItem("开机自动静默启动");
             autostartMenuItem.Click += (s, e) => ToggleAutostart();
 
-            var restartItem = new ToolStripMenuItem("重启后台服务 (8787 + 8788)");
+            var restartItem = new ToolStripMenuItem("重启后台服务");
             restartItem.Click += (s, e) => RestartBackendServices();
 
             var exitItem = new ToolStripMenuItem("彻底退出（关闭所有监听）");

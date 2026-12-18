@@ -273,7 +273,10 @@ export async function detectFlowAccountTierViaCdp(cdpPort = 9333) {
   }
 }
 
-// ---------- 本地每日额度计费账本 ----------
+// ---------- 本地 24 小时滚动额度计费账本（与 Google Flow 官方 24h 滚动池口径对齐） ----------
+
+const ROLLING_WINDOW_MS = 24 * 3600 * 1000;
+const EVENT_RETENTION_MS = 48 * 3600 * 1000;
 
 function emptyDayLedger(dateStr) {
   return {
@@ -287,22 +290,55 @@ function emptyDayLedger(dateStr) {
   };
 }
 
+function migrateDaysToEventsIfNeeded(ledger) {
+  if (Array.isArray(ledger.events)) return ledger;
+  const now = Date.now();
+  const events = [];
+  for (const entry of Object.values(ledger.days || {})) {
+    const ts = Date.parse(entry?.updatedAt || "");
+    if (!Number.isFinite(ts) || now - ts > EVENT_RETENTION_MS) continue;
+    const byTier = entry?.byTier || {};
+    const modelKeys = Object.keys(entry?.byModel || {});
+    const fallbackModel = modelKeys[0] || "Nano Banana 3";
+    for (const bucket of ["1k", "2k", "4k", "8k"]) {
+      const cnt = Math.max(0, Number(byTier[bucket] || 0));
+      for (let i = 0; i < cnt; i++) {
+        events.push({ ts, engine: "flow", bucket, model: fallbackModel });
+      }
+    }
+    const gCnt = Math.max(0, Number(entry?.geminiImages || 0));
+    for (let i = 0; i < gCnt; i++) {
+      events.push({ ts, engine: "gemini", bucket: "2k", model: "Gemini 网页版" });
+    }
+  }
+  events.sort((a, b) => a.ts - b.ts);
+  ledger.events = events;
+  ledger.flowResetAt = Number(ledger.flowResetAt || 0);
+  ledger.geminiResetAt = Number(ledger.geminiResetAt || 0);
+  return ledger;
+}
+
 function loadFullLedger() {
   try {
     if (existsSync(LEDGER_PATH)) {
-      return JSON.parse(readFileSync(LEDGER_PATH, "utf8"));
+      const parsed = JSON.parse(readFileSync(LEDGER_PATH, "utf8"));
+      return migrateDaysToEventsIfNeeded(parsed && typeof parsed === "object" ? parsed : { days: {} });
     }
   } catch {
     // ignore
   }
-  return { days: {} };
+  return { days: {}, events: [], flowResetAt: 0, geminiResetAt: 0 };
 }
 
 function saveFullLedger(ledger) {
-  // 仅保留最近 30 天记录
+  // 仅保留最近 30 天汇总与最近 48 小时逐张事件
   const keys = Object.keys(ledger.days || {}).sort();
   if (keys.length > 30) {
     for (const k of keys.slice(0, keys.length - 30)) delete ledger.days[k];
+  }
+  const keepAfter = Date.now() - EVENT_RETENTION_MS;
+  if (Array.isArray(ledger.events)) {
+    ledger.events = ledger.events.filter((e) => Number(e?.ts || 0) >= keepAfter).slice(-3000);
   }
   mkdirSync(dirname(LEDGER_PATH), { recursive: true });
   writeFileSync(LEDGER_PATH, JSON.stringify(ledger, null, 2), "utf8");
@@ -319,18 +355,20 @@ function bucketFromImage(width, height, quality) {
 export function recordGeneratedImages({ modelName, quality, images = [] }) {
   if (!images.length) return getTodayUsageSummary();
   const ledger = loadFullLedger();
+  const now = Date.now();
   const day = todayKey();
   const entry = ledger.days[day] || emptyDayLedger(day);
 
   for (const img of images) {
     const bucket = bucketFromImage(img.width, img.height, quality);
+    const mKey = modelName || "Nano Banana 3";
     entry.totalImages += 1;
     entry.byTier[bucket] = (entry.byTier[bucket] || 0) + 1;
-    const mKey = modelName || "Nano Banana 3";
     entry.byModel[mKey] = (entry.byModel[mKey] || 0) + 1;
     entry.savedUsd = Number((entry.savedUsd + (API_USD_PRICE[bucket] || 0.0504)).toFixed(4));
+    ledger.events.push({ ts: now, engine: "flow", bucket, model: mKey });
   }
-  entry.updatedAt = new Date().toISOString();
+  entry.updatedAt = new Date(now).toISOString();
   ledger.days[day] = entry;
   saveFullLedger(ledger);
   return getTodayUsageSummary();
@@ -340,41 +378,81 @@ export function recordGeminiGeneratedImages(count = 1) {
   const n = Math.max(0, Number(count || 0));
   if (!n) return getTodayUsageSummary();
   const ledger = loadFullLedger();
+  const now = Date.now();
   const day = todayKey();
   const entry = ledger.days[day] || emptyDayLedger(day);
   entry.geminiImages = (entry.geminiImages || 0) + n;
-  entry.updatedAt = new Date().toISOString();
+  entry.updatedAt = new Date(now).toISOString();
   ledger.days[day] = entry;
+  for (let i = 0; i < n; i++) {
+    ledger.events.push({ ts: now, engine: "gemini", bucket: "2k", model: "Gemini 网页版" });
+  }
   saveFullLedger(ledger);
   return getTodayUsageSummary();
 }
 
 export function resetTodayUsage() {
   const ledger = loadFullLedger();
+  const now = Date.now();
   const day = todayKey();
   const prevGemini = ledger.days[day]?.geminiImages || 0;
   const fresh = emptyDayLedger(day);
   fresh.geminiImages = prevGemini;
   ledger.days[day] = fresh;
+  ledger.flowResetAt = now;
+  ledger.events = (ledger.events || []).filter((e) => e.engine !== "flow");
   saveFullLedger(ledger);
   return getTodayUsageSummary();
 }
 
 export function resetGeminiTodayUsage() {
   const ledger = loadFullLedger();
+  const now = Date.now();
   const day = todayKey();
   const entry = ledger.days[day] || emptyDayLedger(day);
   entry.geminiImages = 0;
-  entry.updatedAt = new Date().toISOString();
+  entry.updatedAt = new Date(now).toISOString();
   ledger.days[day] = entry;
+  ledger.geminiResetAt = now;
+  ledger.events = (ledger.events || []).filter((e) => e.engine !== "gemini");
   saveFullLedger(ledger);
   return getTodayUsageSummary();
 }
 
+function formatHm(ts) {
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 export function getTodayUsageSummary(accountState = loadAccountState(), customDailyLimit = 0, defaultModel = "Nano Banana 3") {
   const ledger = loadFullLedger();
+  const now = Date.now();
   const day = todayKey();
-  const entry = ledger.days[day] || emptyDayLedger(day);
+  const flowCutoff = Math.max(now - ROLLING_WINDOW_MS, Number(ledger.flowResetAt || 0));
+  const gemCutoff = Math.max(now - ROLLING_WINDOW_MS, Number(ledger.geminiResetAt || 0));
+
+  const flowEvents = (ledger.events || []).filter((e) => e.engine === "flow" && Number(e.ts || 0) >= flowCutoff);
+  const gemEvents = (ledger.events || []).filter((e) => e.engine === "gemini" && Number(e.ts || 0) >= gemCutoff);
+
+  const byTier = { "1k": 0, "2k": 0, "4k": 0, "8k": 0 };
+  const byModel = {};
+  let savedUsd = 0;
+  for (const e of flowEvents) {
+    const b = byTier[e.bucket] !== undefined ? e.bucket : "2k";
+    byTier[b] += 1;
+    const m = e.model || "Nano Banana 3";
+    byModel[m] = (byModel[m] || 0) + 1;
+    savedUsd += API_USD_PRICE[b] || 0.0504;
+  }
+
+  // 计算最早一批 24 小时后滚出恢复的时间点
+  let nextRestoreLabel = "";
+  if (flowEvents.length > 0) {
+    const earliestTs = Math.min(...flowEvents.map((e) => Number(e.ts || now)));
+    const batchCnt = flowEvents.filter((e) => Number(e.ts || 0) - earliestTs <= 10 * 60 * 1000).length;
+    nextRestoreLabel = `最早 ${formatHm(earliestTs + ROLLING_WINDOW_MS)} 恢复 +${batchCnt} 张`;
+  }
+
   const spec = accountState?.spec || TIER_SPECS.unknown;
   const q = spec.quotas;
   const isLightModel = /2\.1|lite/i.test(String(defaultModel || ""));
@@ -383,35 +461,37 @@ export function getTodayUsageSummary(accountState = loadAccountState(), customDa
   const light1k = spec.id === "ultra" ? 1000 : spec.id === "pro" || spec.id === "plus" ? 300 : 100;
   const light2k = spec.id === "ultra" ? 600 : spec.id === "pro" || spec.id === "plus" ? 150 : 0;
 
-  // 构建面向当前会员档位的进度条列表（固定主+副 2 条核心条，保证与 Gemini 卡片视觉等价；Ultra 额外展示超分条）
+  // 构建面向当前会员档位的进度条列表（固定主+副 2 条核心条，保证与 Gemini 卡片视觉等价；Ultra 额外展示 4K/8K 放大条）
   const bars = [];
   if (spec.id === "free" || spec.id === "unknown") {
     const lim1k = customDailyLimit > 0 ? customDailyLimit : (isLightModel ? light1k : q.daily1k);
-    bars.push({ key: "1k", label: "1K 原生额度", used: entry.byTier["1k"] || 0, limit: lim1k, dynamic: isLightModel });
-    bars.push({ key: "2k", label: "2K 放大额度", used: entry.byTier["2k"] || 0, limit: q.daily2kUpscale, dynamic: isLightModel });
+    bars.push({ key: "1k", label: "1K 原生额度", used: byTier["1k"] || 0, limit: lim1k, dynamic: isLightModel });
+    bars.push({ key: "2k", label: "2K 放大额度", used: byTier["2k"] || 0, limit: q.daily2kUpscale, dynamic: isLightModel });
   } else if (spec.id === "ultra") {
     const lim2k = customDailyLimit > 0 ? customDailyLimit : (isLightModel ? light2k : q.daily2k);
-    bars.push({ key: "2k", label: "2K 原生额度", used: entry.byTier["2k"] || 0, limit: lim2k, dynamic: isLightModel });
-    bars.push({ key: "1k", label: "1K 原生额度", used: entry.byTier["1k"] || 0, limit: isLightModel ? light1k : q.daily1k, dynamic: isLightModel });
-    bars.push({ key: "4k", label: "4K 放大额度", used: entry.byTier["4k"] || 0, limit: q.daily4k, dynamic: false });
-    bars.push({ key: "8k", label: "8K 放大额度", used: entry.byTier["8k"] || 0, limit: q.daily8k, dynamic: false });
+    bars.push({ key: "2k", label: "2K 原生额度", used: byTier["2k"] || 0, limit: lim2k, dynamic: isLightModel });
+    bars.push({ key: "1k", label: "1K 原生额度", used: byTier["1k"] || 0, limit: isLightModel ? light1k : q.daily1k, dynamic: isLightModel });
+    bars.push({ key: "4k", label: "4K 放大额度", used: byTier["4k"] || 0, limit: q.daily4k, dynamic: false });
+    bars.push({ key: "8k", label: "8K 放大额度", used: byTier["8k"] || 0, limit: q.daily8k, dynamic: false });
   } else {
     // Pro / Plus
     const lim2k = customDailyLimit > 0 ? customDailyLimit : (isLightModel ? light2k : q.daily2k);
-    bars.push({ key: "2k", label: "2K 原生额度", used: entry.byTier["2k"] || 0, limit: lim2k, dynamic: isLightModel });
-    bars.push({ key: "1k", label: "1K 原生额度", used: entry.byTier["1k"] || 0, limit: isLightModel ? light1k : q.daily1k, dynamic: isLightModel });
+    bars.push({ key: "2k", label: "2K 原生额度", used: byTier["2k"] || 0, limit: lim2k, dynamic: isLightModel });
+    bars.push({ key: "1k", label: "1K 原生额度", used: byTier["1k"] || 0, limit: isLightModel ? light1k : q.daily1k, dynamic: isLightModel });
   }
 
   return {
     date: day,
-    totalImages: entry.totalImages || 0,
-    geminiImages: entry.geminiImages || 0,
+    windowHours: 24,
+    totalImages: flowEvents.length,
+    geminiImages: gemEvents.length,
+    nextRestoreLabel,
     isLightModel,
-    modelNote: isLightModel ? "轻量模型动态高额度参考" : "Nano Banana 3 每日参考",
-    byTier: entry.byTier,
-    byModel: entry.byModel,
-    savedUsd: Number((entry.savedUsd || 0).toFixed(2)),
-    savedCny: Number(((entry.savedUsd || 0) * 7.25).toFixed(2)),
+    modelNote: isLightModel ? "轻量模型 24h 动态高额度参考" : "Nano Banana 3 24h 滚动参考",
+    byTier,
+    byModel,
+    savedUsd: Number(savedUsd.toFixed(2)),
+    savedCny: Number((savedUsd * 7.25).toFixed(2)),
     bars,
   };
 }
